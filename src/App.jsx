@@ -414,7 +414,7 @@ export default function App() {
             </div>
           </button>
 
-          <nav className="hidden md:flex items-center gap-5 text-sm font-medium">
+          <nav className="hidden md:flex items-center gap-6 text-sm font-medium">
             {NAV_ITEMS.map((item) => (
               <button
                 key={item.hash}
@@ -428,12 +428,6 @@ export default function App() {
                 {item.label}
               </button>
             ))}
-            <button
-              onClick={() => navigate('#/admin')}
-              className="px-4 py-2 rounded-lg bg-amber-400 text-[#0b1f3a] font-bold hover:bg-amber-300"
-            >
-              Admin Portal
-            </button>
           </nav>
 
           <button
@@ -460,12 +454,6 @@ export default function App() {
                 {item.label}
               </button>
             ))}
-            <button
-              onClick={() => navigate('#/admin')}
-              className="mt-1 py-2.5 rounded-lg bg-amber-400 text-[#0b1f3a] font-bold text-center"
-            >
-              Admin Portal
-            </button>
           </div>
         )}
       </header>
@@ -1226,14 +1214,14 @@ export default function App() {
               <button onClick={() => navigate('#/services')} className="hover:text-white">
                 Services
               </button>
+              <button onClick={() => navigate('#/process')} className="hover:text-white">
+                How It Works
+              </button>
               <button onClick={() => navigate('#/quote')} className="hover:text-white">
                 Quotes
               </button>
-              <button
-                onClick={() => navigate('#/admin')}
-                className="text-amber-300 underline font-semibold"
-              >
-                Admin Portal
+              <button onClick={() => navigate('#/faq')} className="hover:text-white">
+                FAQ
               </button>
             </div>
             <div className="text-slate-400">
