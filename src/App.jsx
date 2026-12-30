@@ -4,6 +4,7 @@ import {
   getAuth,
   onAuthStateChanged,
   signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
   signOut,
   sendPasswordResetEmail,
 } from 'firebase/auth';
@@ -15,6 +16,8 @@ import {
   addDoc,
   deleteDoc,
   onSnapshot,
+  query,
+  where,
   serverTimestamp,
 } from 'firebase/firestore';
 import {
@@ -42,6 +45,9 @@ import {
   ArrowRight,
   Menu,
   X,
+  Bell,
+  MapPin,
+  User,
 } from 'lucide-react';
 
 const ADMIN_EMAILS = ['globalflexlogistics@gmail.com'];
@@ -110,15 +116,15 @@ const PROCESS_STEPS = [
 const FAQS = [
   {
     q: 'How do I track a shipment?',
-    a: 'Enter your tracking number in the search bar on the Home page to view all 8 milestones and open a printable receipt.',
+    a: 'Enter your tracking number in the search bar on the Home page to view all 8 milestones, the live map, and a printable receipt.',
+  },
+  {
+    q: 'How do I get notified when my shipment updates?',
+    a: 'Open the Client Portal, sign up with the same email linked to your shipment, and your dashboard will update live whenever dispatch changes your status or location.',
   },
   {
     q: 'Can I request a freight quote directly on the site?',
-    a: 'Yes. Open the Get a Quote page—submissions go straight to the Admin Portal inbox when Firestore is connected.',
-  },
-  {
-    q: 'Who can access the Admin Portal?',
-    a: 'Only authenticated accounts on the admin allowlist (globalflexlogistics@gmail.com) can create, update, or delete shipments and edit site settings.',
+    a: 'Yes. Open the Get a Quote page—submissions go straight to the dispatch inbox.',
   },
 ];
 
@@ -128,6 +134,7 @@ const NAV_ITEMS = [
   { label: 'How It Works', hash: '#/process' },
   { label: 'Get a Quote', hash: '#/quote' },
   { label: 'FAQ', hash: '#/faq' },
+  { label: 'Client Portal', hash: '#/portal' },
 ];
 
 const firebaseConfig = {
@@ -143,6 +150,45 @@ const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
 
+function ShipmentLiveMap({ shipment }) {
+  const lat = parseFloat(shipment?.lat);
+  const lng = parseFloat(shipment?.lng);
+  if (Number.isNaN(lat) || Number.isNaN(lng)) return null;
+
+  const delta = 0.08;
+  const bbox = `${lng - delta},${lat - delta},${lng + delta},${lat + delta}`;
+  const src = `https://www.openstreetmap.org/export/embed.html?bbox=${encodeURIComponent(
+    bbox
+  )}&layer=mapnik&marker=${lat},${lng}`;
+
+  return (
+    <div className="space-y-2 print:hidden">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+        <span className="inline-flex items-center gap-1.5 font-semibold text-[#0b1f3a]">
+          <MapPin className="w-4 h-4 text-amber-500" />
+          Live Location: {shipment.currentLocation || `${lat.toFixed(4)}, ${lng.toFixed(4)}`}
+        </span>
+        <a
+          href={`https://www.openstreetmap.org/?mlat=${lat}&mlon=${lng}#map=12/${lat}/${lng}`}
+          target="_blank"
+          rel="noreferrer"
+          className="text-amber-700 underline font-medium"
+        >
+          Open larger map
+        </a>
+      </div>
+      <div className="w-full h-64 rounded-xl overflow-hidden border border-slate-200 bg-slate-100">
+        <iframe
+          title={`Live map for ${shipment.trackingNumber || 'shipment'}`}
+          src={src}
+          className="w-full h-full border-0"
+          loading="lazy"
+        />
+      </div>
+    </div>
+  );
+}
+
 export default function App() {
   const [route, setRoute] = useState(() => window.location.hash || '#/');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -152,6 +198,7 @@ export default function App() {
 
   const [siteSettings, setSiteSettings] = useState(INITIAL_SITE_SETTINGS);
   const [shipments, setShipments] = useState([]);
+  const [myShipments, setMyShipments] = useState([]);
   const [quotes, setQuotes] = useState([]);
 
   const [trackingCode, setTrackingCode] = useState('');
@@ -169,9 +216,10 @@ export default function App() {
   });
   const [quoteStatus, setQuoteStatus] = useState('');
 
-  // Admin login state
+  // Shared Auth form state
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [isSignUp, setIsSignUp] = useState(false);
   const [authError, setAuthError] = useState('');
   const [authNotice, setAuthNotice] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -179,10 +227,14 @@ export default function App() {
   // Admin tabs & shipment form
   const [adminTab, setAdminTab] = useState('shipments');
   const [newTracking, setNewTracking] = useState('');
+  const [customerEmail, setCustomerEmail] = useState('');
   const [senderName, setSenderName] = useState('');
   const [receiverName, setReceiverName] = useState('');
   const [origin, setOrigin] = useState('');
   const [destination, setDestination] = useState('');
+  const [currentLocation, setCurrentLocation] = useState('');
+  const [lat, setLat] = useState('');
+  const [lng, setLng] = useState('');
   const [mode, setMode] = useState('Air Freight');
   const [stageIndex, setStageIndex] = useState(0);
 
@@ -234,6 +286,25 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    if (!user?.email) {
+      setMyShipments([]);
+      return;
+    }
+    const q = query(
+      collection(db, 'shipments'),
+      where('customerEmail', '==', user.email.trim().toLowerCase())
+    );
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        setMyShipments(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+      },
+      () => {}
+    );
+    return () => unsub();
+  }, [user]);
+
+  useEffect(() => {
     if (!isAdmin) {
       setQuotes([]);
       return;
@@ -252,6 +323,8 @@ export default function App() {
     window.location.hash = hash;
     setRoute(hash);
     setMobileMenuOpen(false);
+    setAuthError('');
+    setAuthNotice('');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -290,6 +363,27 @@ export default function App() {
     }
   };
 
+  const handleClientAuth = async (e) => {
+    e.preventDefault();
+    setAuthError('');
+    setAuthNotice('');
+    const normalizedEmail = email.trim().toLowerCase();
+    setSubmitting(true);
+    try {
+      if (isSignUp) {
+        await createUserWithEmailAndPassword(auth, normalizedEmail, password);
+        setAuthNotice('Account created! Your shipments will appear below.');
+      } else {
+        await signInWithEmailAndPassword(auth, normalizedEmail, password);
+      }
+      setPassword('');
+    } catch (err) {
+      setAuthError(err.message || 'Authentication failed.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const handleAdminLogin = async (e) => {
     e.preventDefault();
     setAuthError('');
@@ -312,10 +406,14 @@ export default function App() {
     }
   };
 
-  const handleResetPassword = async () => {
+  const handleResetPassword = async (fallbackEmail = '') => {
     setAuthError('');
     setAuthNotice('');
-    const targetEmail = (email.trim() || 'globalflexlogistics@gmail.com').toLowerCase();
+    const targetEmail = (email.trim() || fallbackEmail).toLowerCase();
+    if (!targetEmail) {
+      setAuthError('Enter your email address first.');
+      return;
+    }
     try {
       await sendPasswordResetEmail(auth, targetEmail);
       setAuthNotice(`Password reset link sent to ${targetEmail}.`);
@@ -333,10 +431,14 @@ export default function App() {
       doc(db, 'shipments', code),
       {
         trackingNumber: code,
+        customerEmail: customerEmail.trim().toLowerCase(),
         senderName: senderName.trim(),
         receiverName: receiverName.trim(),
         origin: origin.trim(),
         destination: destination.trim(),
+        currentLocation: currentLocation.trim(),
+        lat: lat.trim(),
+        lng: lng.trim(),
         mode,
         stageIndex: Number(stageIndex),
         stageLabel: SHIPMENT_STAGES[Number(stageIndex)] || SHIPMENT_STAGES[0],
@@ -346,10 +448,14 @@ export default function App() {
     );
 
     setNewTracking('');
+    setCustomerEmail('');
     setSenderName('');
     setReceiverName('');
     setOrigin('');
     setDestination('');
+    setCurrentLocation('');
+    setLat('');
+    setLng('');
     setMode('Air Freight');
     setStageIndex(0);
   };
@@ -370,6 +476,7 @@ export default function App() {
 
   const currentPage = useMemo(() => {
     if (route.startsWith('#/admin')) return 'admin';
+    if (route.startsWith('#/portal')) return 'portal';
     if (route.startsWith('#/services')) return 'services';
     if (route.startsWith('#/process')) return 'process';
     if (route.startsWith('#/quote')) return 'quote';
@@ -414,13 +521,15 @@ export default function App() {
             </div>
           </button>
 
-          <nav className="hidden md:flex items-center gap-6 text-sm font-medium">
+          <nav className="hidden md:flex items-center gap-5 text-sm font-medium">
             {NAV_ITEMS.map((item) => (
               <button
                 key={item.hash}
                 onClick={() => navigate(item.hash)}
                 className={`transition ${
-                  route === item.hash || (item.hash === '#/' && currentPage === 'home')
+                  item.hash === '#/portal'
+                    ? 'px-3.5 py-2 rounded-lg bg-amber-400 text-[#0b1f3a] font-bold hover:bg-amber-300'
+                    : route === item.hash || (item.hash === '#/' && currentPage === 'home')
                     ? 'text-amber-400 font-semibold'
                     : 'hover:text-amber-300'
                 }`}
@@ -446,7 +555,9 @@ export default function App() {
                 key={item.hash}
                 onClick={() => navigate(item.hash)}
                 className={`py-2 text-left ${
-                  route === item.hash || (item.hash === '#/' && currentPage === 'home')
+                  item.hash === '#/portal'
+                    ? 'mt-1 py-2.5 rounded-lg bg-amber-400 text-[#0b1f3a] font-bold text-center'
+                    : route === item.hash || (item.hash === '#/' && currentPage === 'home')
                     ? 'text-amber-400 font-semibold'
                     : ''
                 }`}
@@ -487,10 +598,10 @@ export default function App() {
                       <ArrowRight className="w-4 h-4" />
                     </button>
                     <button
-                      onClick={() => navigate('#/services')}
+                      onClick={() => navigate('#/portal')}
                       className="px-5 py-3 rounded-xl border border-white/25 text-white font-semibold hover:bg-white/10"
                     >
-                      Explore Services
+                      Client Portal
                     </button>
                   </div>
                 </div>
@@ -502,7 +613,7 @@ export default function App() {
                     Track Your Shipment
                   </div>
                   <p className="text-sm text-slate-600 mt-1">
-                    Enter a tracking code to view all 8 stages and print a receipt.
+                    Enter a tracking code to view all 8 stages, live map, and print a receipt.
                   </p>
                   <form onSubmit={handleTrackSearch} className="mt-4 space-y-3">
                     <div className="relative">
@@ -573,6 +684,8 @@ export default function App() {
                     </div>
                   </div>
 
+                  <ShipmentLiveMap shipment={selectedShipment} />
+
                   <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
                     {SHIPMENT_STAGES.map((label, idx) => {
                       const done = idx <= (selectedShipment.stageIndex ?? 0);
@@ -605,7 +718,7 @@ export default function App() {
                   { title: 'Services', desc: 'Air, ocean, land, customs, and warehousing.', hash: '#/services' },
                   { title: 'How It Works', desc: 'See our 4-step dispatch process.', hash: '#/process' },
                   { title: 'Get a Quote', desc: 'Request a tailored freight estimate.', hash: '#/quote' },
-                  { title: 'FAQ', desc: 'Common tracking and shipping questions.', hash: '#/faq' },
+                  { title: 'Client Portal', desc: 'Sign in for live shipment alerts.', hash: '#/portal' },
                 ].map((card) => (
                   <button
                     key={card.hash}
@@ -622,6 +735,159 @@ export default function App() {
               </div>
             </section>
           </>
+        )}
+
+        {currentPage === 'portal' && (
+          <div className="max-w-6xl mx-auto px-4 py-12">
+            {!authReady ? (
+              <div className="text-center py-12 text-slate-600">Loading portal...</div>
+            ) : !user ? (
+              <section className="max-w-md mx-auto bg-white rounded-2xl shadow border p-6 space-y-4">
+                <div className="flex items-center gap-2 text-[#0b1f3a]">
+                  <User className="w-6 h-6 text-amber-500" />
+                  <h1 className="text-xl font-bold">
+                    {isSignUp ? 'Create Client Account' : 'Client Portal Sign In'}
+                  </h1>
+                </div>
+                <p className="text-xs text-slate-600">
+                  Sign in with the email linked to your shipment to receive live status updates
+                  and view the tracking map.
+                </p>
+
+                {authError && (
+                  <div className="p-3 rounded-lg bg-red-50 text-red-700 text-sm">{authError}</div>
+                )}
+                {authNotice && (
+                  <div className="p-3 rounded-lg bg-emerald-50 text-emerald-700 text-sm">
+                    {authNotice}
+                  </div>
+                )}
+
+                <form onSubmit={handleClientAuth} className="space-y-3">
+                  <input
+                    type="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="Your Email Address"
+                    className="w-full border rounded-lg px-3 py-2 text-sm"
+                  />
+                  <input
+                    type="password"
+                    required
+                    minLength={6}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Password (min. 6 characters)"
+                    className="w-full border rounded-lg px-3 py-2 text-sm"
+                  />
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="w-full py-2.5 rounded-lg bg-[#0b1f3a] text-white font-semibold text-sm"
+                  >
+                    {submitting
+                      ? 'Please wait...'
+                      : isSignUp
+                      ? 'Create Account'
+                      : 'Sign In'}
+                  </button>
+                </form>
+
+                <div className="flex items-center justify-between pt-2 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsSignUp((v) => !v);
+                      setAuthError('');
+                    }}
+                    className="text-[#0b1f3a] font-semibold underline"
+                  >
+                    {isSignUp ? 'Already have an account? Sign In' : 'New client? Create account'}
+                  </button>
+                  {!isSignUp && (
+                    <button
+                      type="button"
+                      onClick={() => handleResetPassword('')}
+                      className="text-slate-600 underline"
+                    >
+                      Forgot Password?
+                    </button>
+                  )}
+                </div>
+              </section>
+            ) : (
+              <section className="space-y-6">
+                <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-5 rounded-2xl border">
+                  <div>
+                    <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full">
+                      <Bell className="w-3.5 h-3.5" />
+                      Live Updates Active
+                    </div>
+                    <h1 className="text-2xl font-bold text-[#0b1f3a] mt-1">
+                      My Shipments ({myShipments.length})
+                    </h1>
+                    <p className="text-xs text-slate-600">Signed in as {user.email}</p>
+                  </div>
+                  <button
+                    onClick={() => signOut(auth)}
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border text-sm hover:bg-slate-50"
+                  >
+                    <LogOut className="w-4 h-4" />
+                    Sign Out
+                  </button>
+                </div>
+
+                {myShipments.length === 0 ? (
+                  <div className="bg-white rounded-2xl border p-8 text-center text-sm text-slate-600">
+                    No shipments are currently linked to <strong>{user.email}</strong>. When
+                    dispatch assigns a shipment to your email, it will appear here automatically.
+                  </div>
+                ) : (
+                  <div className="space-y-6">
+                    {myShipments.map((s) => (
+                      <div key={s.id} className="bg-white rounded-2xl border p-6 shadow-sm space-y-4">
+                        <div className="flex flex-wrap items-center justify-between gap-3 border-b pb-3">
+                          <div>
+                            <h2 className="text-xl font-bold text-[#0b1f3a]">
+                              {s.trackingNumber || s.id}
+                            </h2>
+                            <p className="text-xs text-slate-600">
+                              {s.origin} → {s.destination} • {s.mode}
+                            </p>
+                          </div>
+                          <span className="px-3 py-1 rounded-full bg-amber-100 text-amber-800 text-xs font-bold">
+                            {SHIPMENT_STAGES[s.stageIndex ?? 0]}
+                          </span>
+                        </div>
+
+                        <ShipmentLiveMap shipment={s} />
+
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                          {SHIPMENT_STAGES.map((label, idx) => {
+                            const done = idx <= (s.stageIndex ?? 0);
+                            return (
+                              <div
+                                key={label}
+                                className={`p-2.5 rounded-lg border text-xs ${
+                                  done
+                                    ? 'bg-[#0b1f3a] text-white border-[#0b1f3a]'
+                                    : 'bg-slate-50 text-slate-500 border-slate-200'
+                                }`}
+                              >
+                                <span className="opacity-75">Stage {idx + 1}</span>
+                                <div className="font-semibold mt-0.5">{label}</div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+            )}
+          </div>
         )}
 
         {currentPage === 'services' && (
@@ -682,9 +948,6 @@ export default function App() {
               <h1 className="text-3xl font-bold text-[#0b1f3a] mt-1">
                 How Every Shipment Moves
               </h1>
-              <p className="text-sm text-slate-600 mt-2">
-                From initial booking to final delivery receipt, every cargo leg is tracked clearly.
-              </p>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
@@ -699,21 +962,6 @@ export default function App() {
                 </div>
               ))}
             </div>
-
-            <div className="flex flex-wrap gap-3">
-              <button
-                onClick={() => navigate('#/')}
-                className="px-5 py-3 rounded-xl bg-[#0b1f3a] text-white font-semibold"
-              >
-                Track a Shipment
-              </button>
-              <button
-                onClick={() => navigate('#/quote')}
-                className="px-5 py-3 rounded-xl bg-amber-400 text-[#0b1f3a] font-bold"
-              >
-                Start a Booking Request
-              </button>
-            </div>
           </section>
         )}
 
@@ -724,16 +972,11 @@ export default function App() {
                 Dispatch Desk
               </div>
               <h1 className="text-3xl font-bold text-[#0b1f3a] mt-1">Request a Freight Quote</h1>
-              <p className="text-sm text-slate-600 mt-1">
-                Share your route and cargo details for a tailored shipping estimate.
-              </p>
-
               {quoteStatus && (
                 <div className="mt-4 p-3.5 rounded-xl bg-emerald-50 text-emerald-800 text-sm border border-emerald-200">
                   {quoteStatus}
                 </div>
               )}
-
               <form onSubmit={handleQuoteSubmit} className="mt-6 space-y-4">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <input
@@ -835,12 +1078,6 @@ export default function App() {
                 );
               })}
             </div>
-            <button
-              onClick={() => navigate('#/quote')}
-              className="px-5 py-3 rounded-xl bg-[#0b1f3a] text-white font-semibold text-sm"
-            >
-              Still have a question? Request a Quote
-            </button>
           </section>
         )}
 
@@ -871,28 +1108,22 @@ export default function App() {
                 )}
 
                 <form onSubmit={handleAdminLogin} className="space-y-3">
-                  <div>
-                    <label className="block text-sm font-medium mb-1">Admin Email</label>
-                    <input
-                      type="email"
-                      required
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="globalflexlogistics@gmail.com"
-                      className="w-full border rounded-lg px-3 py-2"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-sm font-medium mb-1">Password</label>
-                    <input
-                      type="password"
-                      required
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder="Enter Firebase password"
-                      className="w-full border rounded-lg px-3 py-2"
-                    />
-                  </div>
+                  <input
+                    type="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="globalflexlogistics@gmail.com"
+                    className="w-full border rounded-lg px-3 py-2 text-sm"
+                  />
+                  <input
+                    type="password"
+                    required
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Enter Firebase password"
+                    className="w-full border rounded-lg px-3 py-2 text-sm"
+                  />
                   <button
                     type="submit"
                     disabled={submitting}
@@ -905,7 +1136,7 @@ export default function App() {
                 <div className="flex items-center justify-between pt-2 text-sm">
                   <button
                     type="button"
-                    onClick={handleResetPassword}
+                    onClick={() => handleResetPassword('globalflexlogistics@gmail.com')}
                     className="inline-flex items-center gap-1 text-[#0b1f3a] underline"
                   >
                     <KeyRound className="w-4 h-4" />
@@ -987,6 +1218,13 @@ export default function App() {
                         placeholder="Tracking # (e.g. GFL-2026-001)"
                         className="w-full border rounded-lg px-3 py-2 text-sm"
                       />
+                      <input
+                        type="email"
+                        value={customerEmail}
+                        onChange={(e) => setCustomerEmail(e.target.value)}
+                        placeholder="Customer Email (for Client Portal)"
+                        className="w-full border rounded-lg px-3 py-2 text-sm"
+                      />
                       <select
                         value={mode}
                         onChange={(e) => setMode(e.target.value)}
@@ -1022,6 +1260,26 @@ export default function App() {
                         placeholder="Destination"
                         className="w-full border rounded-lg px-3 py-2 text-sm"
                       />
+                      <input
+                        value={currentLocation}
+                        onChange={(e) => setCurrentLocation(e.target.value)}
+                        placeholder="Current Location Label (e.g. Newark Hub)"
+                        className="w-full border rounded-lg px-3 py-2 text-sm"
+                      />
+                      <div className="grid grid-cols-2 gap-2">
+                        <input
+                          value={lat}
+                          onChange={(e) => setLat(e.target.value)}
+                          placeholder="Latitude (e.g. 40.71)"
+                          className="w-full border rounded-lg px-3 py-2 text-sm"
+                        />
+                        <input
+                          value={lng}
+                          onChange={(e) => setLng(e.target.value)}
+                          placeholder="Longitude (e.g. -74.00)"
+                          className="w-full border rounded-lg px-3 py-2 text-sm"
+                        />
+                      </div>
                       <select
                         value={stageIndex}
                         onChange={(e) => setStageIndex(e.target.value)}
@@ -1059,6 +1317,7 @@ export default function App() {
                                 <div className="text-xs text-slate-600">
                                   {s.origin} → {s.destination} •{' '}
                                   {SHIPMENT_STAGES[s.stageIndex ?? 0]}
+                                  {s.customerEmail ? ` • ${s.customerEmail}` : ''}
                                 </div>
                               </div>
                               <div className="flex items-center gap-2">
@@ -1069,7 +1328,7 @@ export default function App() {
                                   }}
                                   className="px-3 py-1.5 text-xs rounded border"
                                 >
-                                  View / Receipt
+                                  View / Map
                                 </button>
                                 <button
                                   onClick={() => handleDeleteShipment(s.id)}
@@ -1214,14 +1473,11 @@ export default function App() {
               <button onClick={() => navigate('#/services')} className="hover:text-white">
                 Services
               </button>
-              <button onClick={() => navigate('#/process')} className="hover:text-white">
-                How It Works
-              </button>
               <button onClick={() => navigate('#/quote')} className="hover:text-white">
                 Quotes
               </button>
-              <button onClick={() => navigate('#/faq')} className="hover:text-white">
-                FAQ
+              <button onClick={() => navigate('#/portal')} className="hover:text-white">
+                Client Portal
               </button>
             </div>
             <div className="text-slate-400">
