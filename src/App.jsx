@@ -120,7 +120,7 @@ const FAQS = [
   },
   {
     q: 'How do I get notified when my shipment updates?',
-    a: 'Open the Client Portal, sign up with the same email linked to your shipment, and your dashboard will update live whenever dispatch changes your status or location.',
+    a: 'Open Sign In, create an account with the same email linked to your shipment, and your dashboard will update live whenever dispatch changes your status or location.',
   },
   {
     q: 'Can I request a freight quote directly on the site?',
@@ -134,7 +134,7 @@ const NAV_ITEMS = [
   { label: 'How It Works', hash: '#/process' },
   { label: 'Get a Quote', hash: '#/quote' },
   { label: 'FAQ', hash: '#/faq' },
-  { label: 'Client Portal', hash: '#/portal' },
+  { label: 'Sign In', hash: '#/portal' },
 ];
 
 const firebaseConfig = {
@@ -601,7 +601,7 @@ export default function App() {
                       onClick={() => navigate('#/portal')}
                       className="px-5 py-3 rounded-xl border border-white/25 text-white font-semibold hover:bg-white/10"
                     >
-                      Client Portal
+                      Sign In
                     </button>
                   </div>
                 </div>
@@ -718,7 +718,7 @@ export default function App() {
                   { title: 'Services', desc: 'Air, ocean, land, customs, and warehousing.', hash: '#/services' },
                   { title: 'How It Works', desc: 'See our 4-step dispatch process.', hash: '#/process' },
                   { title: 'Get a Quote', desc: 'Request a tailored freight estimate.', hash: '#/quote' },
-                  { title: 'Client Portal', desc: 'Sign in for live shipment alerts.', hash: '#/portal' },
+                  { title: 'Sign In', desc: 'Sign in for live shipment alerts.', hash: '#/portal' },
                 ].map((card) => (
                   <button
                     key={card.hash}
@@ -740,13 +740,13 @@ export default function App() {
         {currentPage === 'portal' && (
           <div className="max-w-6xl mx-auto px-4 py-12">
             {!authReady ? (
-              <div className="text-center py-12 text-slate-600">Loading portal...</div>
+              <div className="text-center py-12 text-slate-600">Loading...</div>
             ) : !user ? (
               <section className="max-w-md mx-auto bg-white rounded-2xl shadow border p-6 space-y-4">
                 <div className="flex items-center gap-2 text-[#0b1f3a]">
                   <User className="w-6 h-6 text-amber-500" />
                   <h1 className="text-xl font-bold">
-                    {isSignUp ? 'Create Client Account' : 'Client Portal Sign In'}
+                    {isSignUp ? 'Create Account' : 'Sign In'}
                   </h1>
                 </div>
                 <p className="text-xs text-slate-600">
@@ -1222,7 +1222,7 @@ export default function App() {
                         type="email"
                         value={customerEmail}
                         onChange={(e) => setCustomerEmail(e.target.value)}
-                        placeholder="Customer Email (for Client Portal)"
+                        placeholder="Customer Email (for Sign In alerts)"
                         className="w-full border rounded-lg px-3 py-2 text-sm"
                       />
                       <select
@@ -1477,7 +1477,7 @@ export default function App() {
                 Quotes
               </button>
               <button onClick={() => navigate('#/portal')} className="hover:text-white">
-                Client Portal
+                Sign In
               </button>
             </div>
             <div className="text-slate-400">
