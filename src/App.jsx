@@ -12,12 +12,17 @@ import {
   collection,
   doc,
   setDoc,
+  addDoc,
   deleteDoc,
   onSnapshot,
   serverTimestamp,
 } from 'firebase/firestore';
 import {
   Globe,
+  Plane,
+  Ship,
+  FileCheck2,
+  Warehouse,
   Package,
   ShieldCheck,
   Search,
@@ -28,16 +33,28 @@ import {
   Trash2,
   CheckCircle2,
   KeyRound,
+  Phone,
+  Mail,
+  MapPin,
+  Clock,
+  ChevronDown,
+  Inbox,
+  ArrowRight,
+  Menu,
+  X,
 } from 'lucide-react';
 
 const ADMIN_EMAILS = ['globalflexlogistics@gmail.com'];
 
 const INITIAL_SITE_SETTINGS = {
   brandName: 'Global Flex Logistics Agency',
+  tagline: 'Precision Freight. Borderless Reach.',
   supportEmail: 'globalflexlogistics@gmail.com',
   phone: '+1 (800) 555-0199',
   hqLocation: 'Houston, TX • International Hub',
-  policyNote: 'All international cargo is subject to customs clearance and verification.',
+  hours: 'Mon–Sat: 7:00 AM – 8:00 PM',
+  policyNote:
+    'All international cargo is subject to customs inspection, carrier schedules, and verification.',
 };
 
 const SHIPMENT_STAGES = [
@@ -49,6 +66,55 @@ const SHIPMENT_STAGES = [
   'Import Customs Cleared',
   'Out for Delivery',
   'Delivered',
+];
+
+const SERVICES = [
+  {
+    icon: Plane,
+    title: 'Air Freight',
+    desc: 'Priority door-to-airport and door-to-door air cargo for time-sensitive commercial and personal shipments.',
+    tag: '2–5 Days Typical',
+  },
+  {
+    icon: Ship,
+    title: 'Ocean Freight',
+    desc: 'Full-container (FCL) and consolidated (LCL) sea shipping connecting major global ports reliably.',
+    tag: 'Cost-Effective Scale',
+  },
+  {
+    icon: FileCheck2,
+    title: 'Customs Clearance',
+    desc: 'Documentation review, HS classification, duties guidance, and compliance support across borders.',
+    tag: 'End-to-End Docs',
+  },
+  {
+    icon: Warehouse,
+    title: 'Warehousing & Dispatch',
+    desc: 'Secure staging, labeling, inventory checks, and coordinated last-mile handoff.',
+    tag: 'Verified Hubs',
+  },
+];
+
+const PROCESS_STEPS = [
+  { step: '01', title: 'Request & Book', text: 'Submit cargo specs or receive your tracking code from dispatch.' },
+  { step: '02', title: 'Pickup & Hub Check', text: 'Items are inspected, weighed, and processed at origin.' },
+  { step: '03', title: 'Customs & Transit', text: 'Clearance and live milestone updates across air or sea legs.' },
+  { step: '04', title: 'Delivery & Receipt', text: 'Final handoff with a printable shipment record.' },
+];
+
+const FAQS = [
+  {
+    q: 'How do I track a shipment?',
+    a: 'Enter your tracking number in the search bar on the home page to view all 8 milestones and open a printable receipt.',
+  },
+  {
+    q: 'Can I request a freight quote directly on the site?',
+    a: 'Yes. Use the Request a Quote section below—submissions go straight to the Admin Portal inbox when Firestore is connected.',
+  },
+  {
+    q: 'Who can access the Admin Portal?',
+    a: 'Only authenticated accounts on the admin allowlist (globalflexlogistics@gmail.com) can create, update, or delete shipments and edit site settings.',
+  },
 ];
 
 const firebaseConfig = {
@@ -66,13 +132,29 @@ const db = getFirestore(app);
 
 export default function App() {
   const [route, setRoute] = useState(() => window.location.hash || '#/');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
   const [user, setUser] = useState(null);
   const [authReady, setAuthReady] = useState(false);
 
   const [siteSettings, setSiteSettings] = useState(INITIAL_SITE_SETTINGS);
   const [shipments, setShipments] = useState([]);
+  const [quotes, setQuotes] = useState([]);
+
   const [trackingCode, setTrackingCode] = useState('');
   const [selectedShipment, setSelectedShipment] = useState(null);
+  const [openFaq, setOpenFaq] = useState(0);
+
+  // Quote form state
+  const [quoteForm, setQuoteForm] = useState({
+    name: '',
+    email: '',
+    mode: 'Air Freight',
+    origin: '',
+    destination: '',
+    notes: '',
+  });
+  const [quoteStatus, setQuoteStatus] = useState('');
 
   // Admin login state
   const [email, setEmail] = useState('');
@@ -81,13 +163,14 @@ export default function App() {
   const [authNotice, setAuthNotice] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  // Admin tabs & forms
+  // Admin tabs & shipment form
   const [adminTab, setAdminTab] = useState('shipments');
   const [newTracking, setNewTracking] = useState('');
   const [senderName, setSenderName] = useState('');
   const [receiverName, setReceiverName] = useState('');
   const [origin, setOrigin] = useState('');
   const [destination, setDestination] = useState('');
+  const [mode, setMode] = useState('Air Freight');
   const [stageIndex, setStageIndex] = useState(0);
 
   const isAdmin = useMemo(() => {
@@ -96,7 +179,10 @@ export default function App() {
   }, [user]);
 
   useEffect(() => {
-    const onHashChange = () => setRoute(window.location.hash || '#/');
+    const onHashChange = () => {
+      setRoute(window.location.hash || '#/');
+      setMobileMenuOpen(false);
+    };
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
@@ -110,9 +196,8 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    const settingsRef = doc(db, 'siteSettings', 'main');
     const unsubSettings = onSnapshot(
-      settingsRef,
+      doc(db, 'siteSettings', 'main'),
       (snap) => {
         if (snap.exists()) {
           setSiteSettings({ ...INITIAL_SITE_SETTINGS, ...snap.data() });
@@ -124,8 +209,7 @@ export default function App() {
     const unsubShipments = onSnapshot(
       collection(db, 'shipments'),
       (snap) => {
-        const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-        setShipments(list);
+        setShipments(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
       },
       () => {}
     );
@@ -136,18 +220,74 @@ export default function App() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!isAdmin) {
+      setQuotes([]);
+      return;
+    }
+    const unsubQuotes = onSnapshot(
+      collection(db, 'quoteRequests'),
+      (snap) => {
+        setQuotes(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
+      },
+      () => {}
+    );
+    return () => unsubQuotes();
+  }, [isAdmin]);
+
   const navigate = (hash) => {
     window.location.hash = hash;
     setRoute(hash);
+    setMobileMenuOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const jumpToSection = (id) => {
+    setMobileMenuOpen(false);
+    if (route.startsWith('#/admin')) {
+      window.location.hash = '#/';
+      setRoute('#/');
+      setTimeout(() => {
+        document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
+      }, 80);
+    } else {
+      document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
+    }
   };
 
   const handleTrackSearch = (e) => {
     e.preventDefault();
     const cleaned = trackingCode.trim().toUpperCase();
+    if (!cleaned) return;
     const found = shipments.find(
       (s) => (s.trackingNumber || s.id).toUpperCase() === cleaned
     );
     setSelectedShipment(found || { notFound: true, trackingNumber: cleaned });
+    document.getElementById('tracking-result')?.scrollIntoView({ behavior: 'smooth' });
+  };
+
+  const handleQuoteSubmit = async (e) => {
+    e.preventDefault();
+    setQuoteStatus('');
+    try {
+      await addDoc(collection(db, 'quoteRequests'), {
+        ...quoteForm,
+        createdAt: serverTimestamp(),
+      });
+      setQuoteStatus('Quote request received. Our dispatch team will follow up shortly.');
+      setQuoteForm({
+        name: '',
+        email: '',
+        mode: 'Air Freight',
+        origin: '',
+        destination: '',
+        notes: '',
+      });
+    } catch {
+      setQuoteStatus(
+        'Could not save online yet—please email ' + siteSettings.supportEmail + ' directly.'
+      );
+    }
   };
 
   const handleAdminLogin = async (e) => {
@@ -197,6 +337,7 @@ export default function App() {
         receiverName: receiverName.trim(),
         origin: origin.trim(),
         destination: destination.trim(),
+        mode,
         stageIndex: Number(stageIndex),
         stageLabel: SHIPMENT_STAGES[Number(stageIndex)] || SHIPMENT_STAGES[0],
         updatedAt: serverTimestamp(),
@@ -209,6 +350,7 @@ export default function App() {
     setReceiverName('');
     setOrigin('');
     setDestination('');
+    setMode('Air Freight');
     setStageIndex(0);
   };
 
@@ -216,437 +358,814 @@ export default function App() {
     await deleteDoc(doc(db, 'shipments', id));
   };
 
+  const handleDeleteQuote = async (id) => {
+    await deleteDoc(doc(db, 'quoteRequests', id));
+  };
+
   const handleSaveSettings = async (e) => {
     e.preventDefault();
     await setDoc(doc(db, 'siteSettings', 'main'), siteSettings, { merge: true });
-    setAuthNotice('Site settings saved.');
+    setAuthNotice('Site settings saved to Firestore.');
   };
 
   const isAdminRoute = route.startsWith('#/admin');
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
-      {/* Header */}
-      <header className="bg-[#0b1f3a] text-white border-b-4 border-amber-400">
-        <div className="max-w-6xl mx-auto px-4 py-4 flex flex-wrap items-center justify-between gap-3">
-          <button
-            onClick={() => navigate('#/')}
-            className="flex items-center gap-3 text-left"
-          >
-            <div className="w-10 h-10 rounded-lg bg-amber-400 text-[#0b1f3a] flex items-center justify-center">
+      {/* Top Bar */}
+      <div className="bg-[#071528] text-slate-300 text-xs border-b border-white/10 print:hidden">
+        <div className="max-w-6xl mx-auto px-4 py-2 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-4">
+            <span className="inline-flex items-center gap-1.5">
+              <Phone className="w-3.5 h-3.5 text-amber-400" />
+              {siteSettings.phone}
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <Mail className="w-3.5 h-3.5 text-amber-400" />
+              {siteSettings.supportEmail}
+            </span>
+          </div>
+          <span className="inline-flex items-center gap-1.5 text-amber-200">
+            <Clock className="w-3.5 h-3.5" />
+            {siteSettings.hours}
+          </span>
+        </div>
+      </div>
+
+      {/* Main Header */}
+      <header className="sticky top-0 z-40 bg-[#0b1f3a] text-white border-b-4 border-amber-400 shadow print:hidden">
+        <div className="max-w-6xl mx-auto px-4 py-3.5 flex items-center justify-between gap-4">
+          <button onClick={() => navigate('#/')} className="flex items-center gap-3 text-left">
+            <div className="w-11 h-11 rounded-xl bg-amber-400 text-[#0b1f3a] flex items-center justify-center shrink-0 shadow-sm">
               <Globe className="w-6 h-6" />
             </div>
             <div>
-              <div className="font-bold tracking-wide text-base sm:text-lg">
+              <div className="font-bold tracking-wide text-base sm:text-lg leading-tight">
                 {siteSettings.brandName}
               </div>
-              <div className="text-xs text-amber-200">{siteSettings.hqLocation}</div>
+              <div className="text-xs text-amber-200">{siteSettings.tagline}</div>
             </div>
           </button>
 
-          <nav className="flex items-center gap-2 text-sm">
-            <button
-              onClick={() => navigate('#/')}
-              className="px-3 py-1.5 rounded hover:bg-white/10"
-            >
-              Track Cargo
+          <nav className="hidden md:flex items-center gap-5 text-sm font-medium">
+            <button onClick={() => jumpToSection('services')} className="hover:text-amber-300">
+              Services
+            </button>
+            <button onClick={() => jumpToSection('process')} className="hover:text-amber-300">
+              How It Works
+            </button>
+            <button onClick={() => jumpToSection('quote')} className="hover:text-amber-300">
+              Get a Quote
+            </button>
+            <button onClick={() => jumpToSection('faq')} className="hover:text-amber-300">
+              FAQ
             </button>
             <button
               onClick={() => navigate('#/admin')}
-              className="px-3 py-1.5 rounded bg-amber-400 text-[#0b1f3a] font-semibold"
+              className="px-4 py-2 rounded-lg bg-amber-400 text-[#0b1f3a] font-bold hover:bg-amber-300"
             >
               Admin Portal
             </button>
           </nav>
+
+          <button
+            onClick={() => setMobileMenuOpen((v) => !v)}
+            className="md:hidden p-2 rounded-lg hover:bg-white/10"
+            aria-label="Toggle menu"
+          >
+            {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
+          </button>
         </div>
+
+        {mobileMenuOpen && (
+          <div className="md:hidden bg-[#091930] border-t border-white/10 px-4 py-3 flex flex-col gap-2 text-sm">
+            <button onClick={() => jumpToSection('services')} className="py-2 text-left">
+              Services
+            </button>
+            <button onClick={() => jumpToSection('process')} className="py-2 text-left">
+              How It Works
+            </button>
+            <button onClick={() => jumpToSection('quote')} className="py-2 text-left">
+              Get a Quote
+            </button>
+            <button onClick={() => jumpToSection('faq')} className="py-2 text-left">
+              FAQ
+            </button>
+            <button
+              onClick={() => navigate('#/admin')}
+              className="mt-1 py-2.5 rounded-lg bg-amber-400 text-[#0b1f3a] font-bold text-center"
+            >
+              Admin Portal
+            </button>
+          </div>
+        )}
       </header>
 
-      {/* Main */}
-      <main className="flex-1 max-w-6xl w-full mx-auto px-4 py-8">
+      {/* Main Content */}
+      <main className="flex-1">
         {!isAdminRoute ? (
-          <section className="space-y-8">
-            <div className="bg-[#0b1f3a] text-white rounded-2xl p-6 sm:p-10 shadow">
-              <h1 className="text-2xl sm:text-4xl font-bold">
-                International Freight & Real-Time Shipment Tracking
-              </h1>
-              <p className="text-slate-200 mt-2 max-w-2xl">
-                Enter your tracking number to view 8-stage progress and print a shipment receipt.
-              </p>
-
-              <form onSubmit={handleTrackSearch} className="mt-6 flex flex-col sm:flex-row gap-3">
-                <div className="relative flex-1">
-                  <Search className="w-5 h-5 text-slate-400 absolute left-3 top-3" />
-                  <input
-                    value={trackingCode}
-                    onChange={(e) => setTrackingCode(e.target.value)}
-                    placeholder="e.g. GFL-2026-001"
-                    className="w-full pl-10 pr-4 py-2.5 rounded-lg text-slate-900 bg-white"
-                  />
+          <>
+            {/* Hero + Tracking */}
+            <section className="bg-[#0b1f3a] text-white pt-12 pb-16 px-4">
+              <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+                <div className="lg:col-span-7 space-y-5">
+                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-400/15 border border-amber-400/40 text-amber-300 text-xs font-semibold">
+                    <ShieldCheck className="w-4 h-4" />
+                    {siteSettings.hqLocation}
+                  </div>
+                  <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight leading-tight">
+                    Global Freight &amp; <span className="text-amber-400">Real-Time</span> Cargo
+                    Management
+                  </h1>
+                  <p className="text-slate-200 text-base sm:text-lg max-w-2xl">
+                    Air freight, ocean containers, customs clearance, and verified milestone
+                    tracking—built for dependable international dispatch.
+                  </p>
+                  <div className="flex flex-wrap gap-3 pt-1">
+                    <button
+                      onClick={() => jumpToSection('quote')}
+                      className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-amber-400 text-[#0b1f3a] font-bold hover:bg-amber-300"
+                    >
+                      Request a Quote
+                      <ArrowRight className="w-4 h-4" />
+                    </button>
+                    <button
+                      onClick={() => jumpToSection('services')}
+                      className="px-5 py-3 rounded-xl border border-white/25 text-white font-semibold hover:bg-white/10"
+                    >
+                      Explore Services
+                    </button>
+                  </div>
                 </div>
-                <button
-                  type="submit"
-                  className="px-6 py-2.5 rounded-lg bg-amber-400 text-[#0b1f3a] font-bold"
-                >
-                  Track Shipment
-                </button>
-              </form>
+
+                {/* Tracking Card */}
+                <div className="lg:col-span-5 bg-white text-slate-900 rounded-2xl p-6 shadow-2xl border-t-4 border-amber-400">
+                  <div className="flex items-center gap-2 text-[#0b1f3a] font-bold text-lg">
+                    <Package className="w-5 h-5 text-amber-500" />
+                    Track Your Shipment
+                  </div>
+                  <p className="text-sm text-slate-600 mt-1">
+                    Enter a tracking code to view all 8 stages and print a receipt.
+                  </p>
+                  <form onSubmit={handleTrackSearch} className="mt-4 space-y-3">
+                    <div className="relative">
+                      <Search className="w-5 h-5 text-slate-400 absolute left-3.5 top-3" />
+                      <input
+                        value={trackingCode}
+                        onChange={(e) => setTrackingCode(e.target.value)}
+                        placeholder="e.g. GFL-2026-001"
+                        className="w-full pl-11 pr-4 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-[#0b1f3a]"
+                      />
+                    </div>
+                    <button
+                      type="submit"
+                      className="w-full py-3 rounded-xl bg-[#0b1f3a] text-white font-bold hover:bg-[#13325c]"
+                    >
+                      Track Shipment
+                    </button>
+                  </form>
+                </div>
+              </div>
+            </section>
+
+            {/* Tracking Result */}
+            <div id="tracking-result" className="max-w-6xl mx-auto px-4 -mt-6">
+              {selectedShipment?.notFound && (
+                <div className="bg-white border border-red-200 text-red-700 rounded-2xl p-5 shadow">
+                  No shipment found for <strong>{selectedShipment.trackingNumber}</strong>. Check
+                  the code or contact dispatch.
+                </div>
+              )}
+
+              {selectedShipment && !selectedShipment.notFound && (
+                <div className="bg-white rounded-2xl shadow-lg border p-6 space-y-6">
+                  <div className="flex flex-wrap items-center justify-between gap-4 border-b pb-4">
+                    <div>
+                      <div className="text-xs uppercase tracking-wider text-slate-500">
+                        Official Shipment Record
+                      </div>
+                      <h2 className="text-2xl font-bold text-[#0b1f3a]">
+                        {selectedShipment.trackingNumber}
+                      </h2>
+                      <p className="text-sm text-slate-600">
+                        {selectedShipment.origin} → {selectedShipment.destination}{' '}
+                        {selectedShipment.mode ? `• ${selectedShipment.mode}` : ''}
+                      </p>
+                    </div>
+                    <button
+                      onClick={() => window.print()}
+                      className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0b1f3a] text-white text-sm font-semibold print:hidden"
+                    >
+                      <Printer className="w-4 h-4" />
+                      Print Receipt
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+                    <div className="bg-slate-50 p-3.5 rounded-xl">
+                      <span className="text-slate-500 block text-xs">Sender</span>
+                      <strong className="text-[#0b1f3a]">
+                        {selectedShipment.senderName || '—'}
+                      </strong>
+                    </div>
+                    <div className="bg-slate-50 p-3.5 rounded-xl">
+                      <span className="text-slate-500 block text-xs">Receiver</span>
+                      <strong className="text-[#0b1f3a]">
+                        {selectedShipment.receiverName || '—'}
+                      </strong>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
+                    {SHIPMENT_STAGES.map((label, idx) => {
+                      const done = idx <= (selectedShipment.stageIndex ?? 0);
+                      return (
+                        <div
+                          key={label}
+                          className={`p-3.5 rounded-xl border text-sm ${
+                            done
+                              ? 'bg-[#0b1f3a] text-white border-[#0b1f3a]'
+                              : 'bg-slate-50 text-slate-500 border-slate-200'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between text-xs opacity-80">
+                            <span>Stage {idx + 1}</span>
+                            {done && <CheckCircle2 className="w-4 h-4 text-amber-400" />}
+                          </div>
+                          <div className="font-semibold mt-1">{label}</div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
 
-            {selectedShipment?.notFound && (
-              <div className="bg-white border border-red-200 text-red-700 rounded-xl p-4">
-                No shipment found for <strong>{selectedShipment.trackingNumber}</strong>.
+            {/* Services */}
+            <section id="services" className="max-w-6xl mx-auto px-4 py-16 space-y-8 print:hidden">
+              <div className="max-w-2xl">
+                <div className="text-xs font-bold uppercase tracking-wider text-amber-600">
+                  Core Capabilities
+                </div>
+                <h2 className="text-2xl sm:text-3xl font-bold text-[#0b1f3a] mt-1">
+                  Logistics Solutions Tailored to Your Route
+                </h2>
               </div>
-            )}
 
-            {selectedShipment && !selectedShipment.notFound && (
-              <div className="bg-white rounded-2xl shadow border p-6 space-y-6">
-                <div className="flex flex-wrap items-center justify-between gap-4 border-b pb-4">
-                  <div>
-                    <div className="text-xs uppercase text-slate-500">Tracking Number</div>
-                    <h2 className="text-2xl font-bold text-[#0b1f3a]">
-                      {selectedShipment.trackingNumber}
-                    </h2>
-                    <p className="text-sm text-slate-600">
-                      {selectedShipment.origin} → {selectedShipment.destination}
-                    </p>
-                  </div>
-                  <button
-                    onClick={() => window.print()}
-                    className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#0b1f3a] text-white text-sm font-medium print:hidden"
-                  >
-                    <Printer className="w-4 h-4" />
-                    Print Receipt
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
-                  <div>
-                    <span className="text-slate-500">Sender:</span>{' '}
-                    <strong>{selectedShipment.senderName || '—'}</strong>
-                  </div>
-                  <div>
-                    <span className="text-slate-500">Receiver:</span>{' '}
-                    <strong>{selectedShipment.receiverName || '—'}</strong>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
-                  {SHIPMENT_STAGES.map((label, idx) => {
-                    const done = idx <= (selectedShipment.stageIndex ?? 0);
-                    return (
-                      <div
-                        key={label}
-                        className={`p-3 rounded-xl border text-sm ${
-                          done
-                            ? 'bg-[#0b1f3a] text-white border-[#0b1f3a]'
-                            : 'bg-slate-50 text-slate-500 border-slate-200'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between text-xs opacity-80">
-                          <span>Stage {idx + 1}</span>
-                          {done && <CheckCircle2 className="w-4 h-4 text-amber-400" />}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+                {SERVICES.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <div
+                      key={item.title}
+                      className="bg-white rounded-2xl border p-6 shadow-sm hover:shadow-md transition flex flex-col justify-between"
+                    >
+                      <div className="space-y-3">
+                        <div className="w-12 h-12 rounded-xl bg-[#0b1f3a] text-amber-400 flex items-center justify-center">
+                          <Icon className="w-6 h-6" />
                         </div>
-                        <div className="font-semibold mt-1">{label}</div>
+                        <h3 className="font-bold text-lg text-[#0b1f3a]">{item.title}</h3>
+                        <p className="text-sm text-slate-600 leading-relaxed">{item.desc}</p>
+                      </div>
+                      <div className="mt-5 pt-3 border-t text-xs font-semibold text-amber-700">
+                        {item.tag}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+
+            {/* How It Works */}
+            <section id="process" className="bg-[#0b1f3a] text-white py-16 px-4 print:hidden">
+              <div className="max-w-6xl mx-auto space-y-8">
+                <div className="max-w-2xl">
+                  <div className="text-xs font-bold uppercase tracking-wider text-amber-400">
+                    Workflow
+                  </div>
+                  <h2 className="text-2xl sm:text-3xl font-bold mt-1">How Every Shipment Moves</h2>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+                  {PROCESS_STEPS.map((s) => (
+                    <div key={s.step} className="bg-white/5 border border-white/15 rounded-2xl p-6">
+                      <div className="text-3xl font-extrabold text-amber-400">{s.step}</div>
+                      <h3 className="font-bold text-lg mt-2">{s.title}</h3>
+                      <p className="text-sm text-slate-300 mt-1.5 leading-relaxed">{s.text}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </section>
+
+            {/* Quote Request + FAQ */}
+            <section
+              id="quote"
+              className="max-w-6xl mx-auto px-4 py-16 grid grid-cols-1 lg:grid-cols-12 gap-10 print:hidden"
+            >
+              <div className="lg:col-span-6 bg-white rounded-2xl border p-6 sm:p-8 shadow-sm">
+                <div className="text-xs font-bold uppercase tracking-wider text-amber-600">
+                  Dispatch Desk
+                </div>
+                <h2 className="text-2xl font-bold text-[#0b1f3a] mt-1">Request a Freight Quote</h2>
+                <p className="text-sm text-slate-600 mt-1">
+                  Share your route and cargo details for a tailored shipping estimate.
+                </p>
+
+                {quoteStatus && (
+                  <div className="mt-4 p-3.5 rounded-xl bg-emerald-50 text-emerald-800 text-sm border border-emerald-200">
+                    {quoteStatus}
+                  </div>
+                )}
+
+                <form onSubmit={handleQuoteSubmit} className="mt-5 space-y-3.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <input
+                      required
+                      value={quoteForm.name}
+                      onChange={(e) => setQuoteForm({ ...quoteForm, name: e.target.value })}
+                      placeholder="Full Name / Company"
+                      className="border rounded-xl px-3.5 py-2.5 text-sm"
+                    />
+                    <input
+                      required
+                      type="email"
+                      value={quoteForm.email}
+                      onChange={(e) => setQuoteForm({ ...quoteForm, email: e.target.value })}
+                      placeholder="Email Address"
+                      className="border rounded-xl px-3.5 py-2.5 text-sm"
+                    />
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                    <select
+                      value={quoteForm.mode}
+                      onChange={(e) => setQuoteForm({ ...quoteForm, mode: e.target.value })}
+                      className="border rounded-xl px-3.5 py-2.5 text-sm bg-white"
+                    >
+                      <option>Air Freight</option>
+                      <option>Ocean Freight</option>
+                      <option>Customs Clearance</option>
+                      <option>Warehousing</option>
+                    </select>
+                    <input
+                      required
+                      value={quoteForm.origin}
+                      onChange={(e) => setQuoteForm({ ...quoteForm, origin: e.target.value })}
+                      placeholder="Origin City / Port"
+                      className="border rounded-xl px-3.5 py-2.5 text-sm"
+                    />
+                    <input
+                      required
+                      value={quoteForm.destination}
+                      onChange={(e) =>
+                        setQuoteForm({ ...quoteForm, destination: e.target.value })
+                      }
+                      placeholder="Destination"
+                      className="border rounded-xl px-3.5 py-2.5 text-sm"
+                    />
+                  </div>
+                  <textarea
+                    rows={3}
+                    value={quoteForm.notes}
+                    onChange={(e) => setQuoteForm({ ...quoteForm, notes: e.target.value })}
+                    placeholder="Weight, dimensions, or special handling notes..."
+                    className="w-full border rounded-xl px-3.5 py-2.5 text-sm"
+                  />
+                  <button
+                    type="submit"
+                    className="w-full py-3 rounded-xl bg-amber-400 text-[#0b1f3a] font-bold hover:bg-amber-300"
+                  >
+                    Submit Quote Request
+                  </button>
+                </form>
+              </div>
+
+              <div id="faq" className="lg:col-span-6 space-y-4">
+                <div className="text-xs font-bold uppercase tracking-wider text-amber-600">
+                  Answers
+                </div>
+                <h2 className="text-2xl font-bold text-[#0b1f3a]">Frequently Asked Questions</h2>
+                <div className="space-y-3 pt-1">
+                  {FAQS.map((item, idx) => {
+                    const open = openFaq === idx;
+                    return (
+                      <div key={item.q} className="bg-white rounded-2xl border overflow-hidden">
+                        <button
+                          type="button"
+                          onClick={() => setOpenFaq(open ? -1 : idx)}
+                          className="w-full px-5 py-4 flex items-center justify-between text-left font-semibold text-[#0b1f3a]"
+                        >
+                          <span>{item.q}</span>
+                          <ChevronDown
+                            className={`w-5 h-5 text-amber-600 transition-transform ${
+                              open ? 'rotate-180' : ''
+                            }`}
+                          />
+                        </button>
+                        {open && (
+                          <div className="px-5 pb-4 text-sm text-slate-600 border-t pt-3">
+                            {item.a}
+                          </div>
+                        )}
                       </div>
                     );
                   })}
                 </div>
               </div>
-            )}
-          </section>
-        ) : !authReady ? (
-          <div className="text-center py-12 text-slate-600">Checking authentication...</div>
-        ) : !user || !isAdmin ? (
-          <section className="max-w-md mx-auto bg-white rounded-2xl shadow border p-6 space-y-4">
-            <div className="flex items-center gap-2 text-[#0b1f3a]">
-              <ShieldCheck className="w-6 h-6 text-amber-500" />
-              <h1 className="text-xl font-bold">Admin Portal Sign In</h1>
-            </div>
-
-            {user && !isAdmin && (
-              <div className="p-3 rounded-lg bg-red-50 text-red-700 text-sm">
-                Signed in as {user.email}, which is not on the authorized admin allowlist.
-              </div>
-            )}
-
-            {authError && (
-              <div className="p-3 rounded-lg bg-red-50 text-red-700 text-sm">{authError}</div>
-            )}
-            {authNotice && (
-              <div className="p-3 rounded-lg bg-emerald-50 text-emerald-700 text-sm">
-                {authNotice}
-              </div>
-            )}
-
-            <form onSubmit={handleAdminLogin} className="space-y-3">
-              <div>
-                <label className="block text-sm font-medium mb-1">Admin Email</label>
-                <input
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="globalflexlogistics@gmail.com"
-                  className="w-full border rounded-lg px-3 py-2"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium mb-1">Password</label>
-                <input
-                  type="password"
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter Firebase password"
-                  className="w-full border rounded-lg px-3 py-2"
-                />
-              </div>
-              <button
-                type="submit"
-                disabled={submitting}
-                className="w-full py-2.5 rounded-lg bg-[#0b1f3a] text-white font-semibold"
-              >
-                {submitting ? 'Signing in...' : 'Sign In'}
-              </button>
-            </form>
-
-            <div className="flex items-center justify-between pt-2 text-sm">
-              <button
-                type="button"
-                onClick={handleResetPassword}
-                className="inline-flex items-center gap-1 text-[#0b1f3a] underline"
-              >
-                <KeyRound className="w-4 h-4" />
-                Forgot Password?
-              </button>
-              {user && (
-                <button
-                  type="button"
-                  onClick={() => signOut(auth)}
-                  className="text-slate-600 underline"
-                >
-                  Sign Out
-                </button>
-              )}
-            </div>
-          </section>
+            </section>
+          </>
         ) : (
-          <section className="space-y-6">
-            <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-4 rounded-xl border">
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => setAdminTab('shipments')}
-                  className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold ${
-                    adminTab === 'shipments'
-                      ? 'bg-[#0b1f3a] text-white'
-                      : 'bg-slate-100 text-slate-700'
-                  }`}
-                >
-                  <Package className="w-4 h-4" />
-                  Shipments ({shipments.length})
-                </button>
-                <button
-                  onClick={() => setAdminTab('settings')}
-                  className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold ${
-                    adminTab === 'settings'
-                      ? 'bg-[#0b1f3a] text-white'
-                      : 'bg-slate-100 text-slate-700'
-                  }`}
-                >
-                  <Settings className="w-4 h-4" />
-                  Site Settings
-                </button>
-              </div>
+          /* Admin Portal */
+          <div className="max-w-6xl mx-auto px-4 py-10">
+            {!authReady ? (
+              <div className="text-center py-12 text-slate-600">Checking authentication...</div>
+            ) : !user || !isAdmin ? (
+              <section className="max-w-md mx-auto bg-white rounded-2xl shadow border p-6 space-y-4">
+                <div className="flex items-center gap-2 text-[#0b1f3a]">
+                  <ShieldCheck className="w-6 h-6 text-amber-500" />
+                  <h1 className="text-xl font-bold">Admin Portal Sign In</h1>
+                </div>
 
-              <button
-                onClick={() => signOut(auth)}
-                className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border text-sm hover:bg-slate-50"
-              >
-                <LogOut className="w-4 h-4" />
-                Sign Out
-              </button>
-            </div>
+                {user && !isAdmin && (
+                  <div className="p-3 rounded-lg bg-red-50 text-red-700 text-sm">
+                    Signed in as {user.email}, which is not on the authorized admin allowlist.
+                  </div>
+                )}
 
-            {adminTab === 'shipments' ? (
-              <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                <form
-                  onSubmit={handleSaveShipment}
-                  className="bg-white p-5 rounded-xl border space-y-3"
-                >
-                  <h2 className="font-bold text-lg text-[#0b1f3a] flex items-center gap-2">
-                    <Plus className="w-5 h-5" />
-                    Create / Update Shipment
-                  </h2>
-                  <input
-                    required
-                    value={newTracking}
-                    onChange={(e) => setNewTracking(e.target.value)}
-                    placeholder="Tracking # (e.g. GFL-2026-001)"
-                    className="w-full border rounded-lg px-3 py-2 text-sm"
-                  />
-                  <input
-                    value={senderName}
-                    onChange={(e) => setSenderName(e.target.value)}
-                    placeholder="Sender Name"
-                    className="w-full border rounded-lg px-3 py-2 text-sm"
-                  />
-                  <input
-                    value={receiverName}
-                    onChange={(e) => setReceiverName(e.target.value)}
-                    placeholder="Receiver Name"
-                    className="w-full border rounded-lg px-3 py-2 text-sm"
-                  />
-                  <input
-                    value={origin}
-                    onChange={(e) => setOrigin(e.target.value)}
-                    placeholder="Origin"
-                    className="w-full border rounded-lg px-3 py-2 text-sm"
-                  />
-                  <input
-                    value={destination}
-                    onChange={(e) => setDestination(e.target.value)}
-                    placeholder="Destination"
-                    className="w-full border rounded-lg px-3 py-2 text-sm"
-                  />
-                  <select
-                    value={stageIndex}
-                    onChange={(e) => setStageIndex(e.target.value)}
-                    className="w-full border rounded-lg px-3 py-2 text-sm"
-                  >
-                    {SHIPMENT_STAGES.map((label, idx) => (
-                      <option key={label} value={idx}>
-                        {idx + 1}. {label}
-                      </option>
-                    ))}
-                  </select>
+                {authError && (
+                  <div className="p-3 rounded-lg bg-red-50 text-red-700 text-sm">{authError}</div>
+                )}
+                {authNotice && (
+                  <div className="p-3 rounded-lg bg-emerald-50 text-emerald-700 text-sm">
+                    {authNotice}
+                  </div>
+                )}
+
+                <form onSubmit={handleAdminLogin} className="space-y-3">
+                  <div>
+                    <label className="block text-sm font-medium mb-1">Admin Email</label>
+                    <input
+                      type="email"
+                      required
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="globalflexlogistics@gmail.com"
+                      className="w-full border rounded-lg px-3 py-2"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium mb-1">Password</label>
+                    <input
+                      type="password"
+                      required
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="Enter Firebase password"
+                      className="w-full border rounded-lg px-3 py-2"
+                    />
+                  </div>
                   <button
                     type="submit"
-                    className="w-full py-2.5 rounded-lg bg-amber-400 text-[#0b1f3a] font-bold text-sm"
+                    disabled={submitting}
+                    className="w-full py-2.5 rounded-lg bg-[#0b1f3a] text-white font-semibold"
                   >
-                    Save Shipment
+                    {submitting ? 'Signing in...' : 'Sign In'}
                   </button>
                 </form>
 
-                <div className="lg:col-span-2 bg-white p-5 rounded-xl border space-y-3">
-                  <h2 className="font-bold text-lg text-[#0b1f3a]">Active Shipments</h2>
-                  {shipments.length === 0 ? (
-                    <p className="text-sm text-slate-500">No shipments in Firestore yet.</p>
-                  ) : (
-                    <div className="divide-y">
-                      {shipments.map((s) => (
-                        <div
-                          key={s.id}
-                          className="py-3 flex flex-wrap items-center justify-between gap-2"
-                        >
-                          <div>
-                            <div className="font-semibold text-[#0b1f3a]">
-                              {s.trackingNumber || s.id}
-                            </div>
-                            <div className="text-xs text-slate-600">
-                              {s.origin} → {s.destination} •{' '}
-                              {SHIPMENT_STAGES[s.stageIndex ?? 0]}
-                            </div>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <button
-                              onClick={() => {
-                                setSelectedShipment(s);
-                                navigate('#/');
-                              }}
-                              className="px-3 py-1.5 text-xs rounded border"
+                <div className="flex items-center justify-between pt-2 text-sm">
+                  <button
+                    type="button"
+                    onClick={handleResetPassword}
+                    className="inline-flex items-center gap-1 text-[#0b1f3a] underline"
+                  >
+                    <KeyRound className="w-4 h-4" />
+                    Forgot Password?
+                  </button>
+                  {user && (
+                    <button
+                      type="button"
+                      onClick={() => signOut(auth)}
+                      className="text-slate-600 underline"
+                    >
+                      Sign Out
+                    </button>
+                  )}
+                </div>
+              </section>
+            ) : (
+              <section className="space-y-6">
+                <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-4 rounded-xl border">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      onClick={() => setAdminTab('shipments')}
+                      className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold ${
+                        adminTab === 'shipments'
+                          ? 'bg-[#0b1f3a] text-white'
+                          : 'bg-slate-100 text-slate-700'
+                      }`}
+                    >
+                      <Package className="w-4 h-4" />
+                      Shipments ({shipments.length})
+                    </button>
+                    <button
+                      onClick={() => setAdminTab('quotes')}
+                      className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold ${
+                        adminTab === 'quotes'
+                          ? 'bg-[#0b1f3a] text-white'
+                          : 'bg-slate-100 text-slate-700'
+                      }`}
+                    >
+                      <Inbox className="w-4 h-4" />
+                      Quotes ({quotes.length})
+                    </button>
+                    <button
+                      onClick={() => setAdminTab('settings')}
+                      className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold ${
+                        adminTab === 'settings'
+                          ? 'bg-[#0b1f3a] text-white'
+                          : 'bg-slate-100 text-slate-700'
+                      }`}
+                    >
+                      <Settings className="w-4 h-4" />
+                      Site Settings
+                    </button>
+                  </div>
+
+                  <button
+                    onClick={() => signOut(auth)}
+                    className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border text-sm hover:bg-slate-50"
+                  >
+                    <LogOut className="w-4 h-4" />
+                    Sign Out
+                  </button>
+                </div>
+
+                {adminTab === 'shipments' && (
+                  <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    <form
+                      onSubmit={handleSaveShipment}
+                      className="bg-white p-5 rounded-xl border space-y-3"
+                    >
+                      <h2 className="font-bold text-lg text-[#0b1f3a] flex items-center gap-2">
+                        <Plus className="w-5 h-5" />
+                        Create / Update Shipment
+                      </h2>
+                      <input
+                        required
+                        value={newTracking}
+                        onChange={(e) => setNewTracking(e.target.value)}
+                        placeholder="Tracking # (e.g. GFL-2026-001)"
+                        className="w-full border rounded-lg px-3 py-2 text-sm"
+                      />
+                      <select
+                        value={mode}
+                        onChange={(e) => setMode(e.target.value)}
+                        className="w-full border rounded-lg px-3 py-2 text-sm bg-white"
+                      >
+                        <option>Air Freight</option>
+                        <option>Ocean Freight</option>
+                        <option>Customs Clearance</option>
+                        <option>Warehousing</option>
+                      </select>
+                      <input
+                        value={senderName}
+                        onChange={(e) => setSenderName(e.target.value)}
+                        placeholder="Sender Name"
+                        className="w-full border rounded-lg px-3 py-2 text-sm"
+                      />
+                      <input
+                        value={receiverName}
+                        onChange={(e) => setReceiverName(e.target.value)}
+                        placeholder="Receiver Name"
+                        className="w-full border rounded-lg px-3 py-2 text-sm"
+                      />
+                      <input
+                        value={origin}
+                        onChange={(e) => setOrigin(e.target.value)}
+                        placeholder="Origin"
+                        className="w-full border rounded-lg px-3 py-2 text-sm"
+                      />
+                      <input
+                        value={destination}
+                        onChange={(e) => setDestination(e.target.value)}
+                        placeholder="Destination"
+                        className="w-full border rounded-lg px-3 py-2 text-sm"
+                      />
+                      <select
+                        value={stageIndex}
+                        onChange={(e) => setStageIndex(e.target.value)}
+                        className="w-full border rounded-lg px-3 py-2 text-sm bg-white"
+                      >
+                        {SHIPMENT_STAGES.map((label, idx) => (
+                          <option key={label} value={idx}>
+                            {idx + 1}. {label}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="submit"
+                        className="w-full py-2.5 rounded-lg bg-amber-400 text-[#0b1f3a] font-bold text-sm"
+                      >
+                        Save Shipment
+                      </button>
+                    </form>
+
+                    <div className="lg:col-span-2 bg-white p-5 rounded-xl border space-y-3">
+                      <h2 className="font-bold text-lg text-[#0b1f3a]">Active Shipments</h2>
+                      {shipments.length === 0 ? (
+                        <p className="text-sm text-slate-500">No shipments in Firestore yet.</p>
+                      ) : (
+                        <div className="divide-y">
+                          {shipments.map((s) => (
+                            <div
+                              key={s.id}
+                              className="py-3 flex flex-wrap items-center justify-between gap-2"
                             >
-                              View / Receipt
-                            </button>
+                              <div>
+                                <div className="font-semibold text-[#0b1f3a]">
+                                  {s.trackingNumber || s.id}
+                                </div>
+                                <div className="text-xs text-slate-600">
+                                  {s.origin} → {s.destination} •{' '}
+                                  {SHIPMENT_STAGES[s.stageIndex ?? 0]}
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <button
+                                  onClick={() => {
+                                    setSelectedShipment(s);
+                                    navigate('#/');
+                                  }}
+                                  className="px-3 py-1.5 text-xs rounded border"
+                                >
+                                  View / Receipt
+                                </button>
+                                <button
+                                  onClick={() => handleDeleteShipment(s.id)}
+                                  className="p-1.5 text-red-600 hover:bg-red-50 rounded"
+                                  aria-label="Delete shipment"
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {adminTab === 'quotes' && (
+                  <div className="bg-white p-5 rounded-xl border space-y-3">
+                    <h2 className="font-bold text-lg text-[#0b1f3a]">Quote Requests</h2>
+                    {quotes.length === 0 ? (
+                      <p className="text-sm text-slate-500">No quote requests yet.</p>
+                    ) : (
+                      <div className="divide-y">
+                        {quotes.map((q) => (
+                          <div
+                            key={q.id}
+                            className="py-3.5 flex flex-wrap items-start justify-between gap-3"
+                          >
+                            <div className="text-sm space-y-1">
+                              <div className="font-semibold text-[#0b1f3a]">
+                                {q.name} • <span className="text-amber-700">{q.mode}</span>
+                              </div>
+                              <div className="text-xs text-slate-600">
+                                {q.email} • {q.origin} → {q.destination}
+                              </div>
+                              {q.notes && <p className="text-slate-700">{q.notes}</p>}
+                            </div>
                             <button
-                              onClick={() => handleDeleteShipment(s.id)}
+                              onClick={() => handleDeleteQuote(q.id)}
                               className="p-1.5 text-red-600 hover:bg-red-50 rounded"
-                              aria-label="Delete shipment"
+                              aria-label="Delete quote"
                             >
                               <Trash2 className="w-4 h-4" />
                             </button>
                           </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </div>
-            ) : (
-              <form
-                onSubmit={handleSaveSettings}
-                className="max-w-xl bg-white p-6 rounded-xl border space-y-3"
-              >
-                <h2 className="font-bold text-lg text-[#0b1f3a]">Site Settings</h2>
-                {authNotice && (
-                  <div className="p-2.5 rounded bg-emerald-50 text-emerald-700 text-sm">
-                    {authNotice}
+                        ))}
+                      </div>
+                    )}
                   </div>
                 )}
-                <input
-                  value={siteSettings.brandName}
-                  onChange={(e) =>
-                    setSiteSettings({ ...siteSettings, brandName: e.target.value })
-                  }
-                  placeholder="Brand Name"
-                  className="w-full border rounded-lg px-3 py-2 text-sm"
-                />
-                <input
-                  value={siteSettings.supportEmail}
-                  onChange={(e) =>
-                    setSiteSettings({ ...siteSettings, supportEmail: e.target.value })
-                  }
-                  placeholder="Support Email"
-                  className="w-full border rounded-lg px-3 py-2 text-sm"
-                />
-                <input
-                  value={siteSettings.phone}
-                  onChange={(e) =>
-                    setSiteSettings({ ...siteSettings, phone: e.target.value })
-                  }
-                  placeholder="Phone"
-                  className="w-full border rounded-lg px-3 py-2 text-sm"
-                />
-                <input
-                  value={siteSettings.hqLocation}
-                  onChange={(e) =>
-                    setSiteSettings({ ...siteSettings, hqLocation: e.target.value })
-                  }
-                  placeholder="HQ Location"
-                  className="w-full border rounded-lg px-3 py-2 text-sm"
-                />
-                <textarea
-                  rows={3}
-                  value={siteSettings.policyNote}
-                  onChange={(e) =>
-                    setSiteSettings({ ...siteSettings, policyNote: e.target.value })
-                  }
-                  placeholder="Policy Note"
-                  className="w-full border rounded-lg px-3 py-2 text-sm"
-                />
-                <button
-                  type="submit"
-                  className="px-5 py-2.5 rounded-lg bg-[#0b1f3a] text-white font-semibold text-sm"
-                >
-                  Save Settings
-                </button>
-              </form>
+
+                {adminTab === 'settings' && (
+                  <form
+                    onSubmit={handleSaveSettings}
+                    className="max-w-xl bg-white p-6 rounded-xl border space-y-3"
+                  >
+                    <h2 className="font-bold text-lg text-[#0b1f3a]">Site Settings</h2>
+                    {authNotice && (
+                      <div className="p-2.5 rounded bg-emerald-50 text-emerald-700 text-sm">
+                        {authNotice}
+                      </div>
+                    )}
+                    <input
+                      value={siteSettings.brandName}
+                      onChange={(e) =>
+                        setSiteSettings({ ...siteSettings, brandName: e.target.value })
+                      }
+                      placeholder="Brand Name"
+                      className="w-full border rounded-lg px-3 py-2 text-sm"
+                    />
+                    <input
+                      value={siteSettings.tagline}
+                      onChange={(e) =>
+                        setSiteSettings({ ...siteSettings, tagline: e.target.value })
+                      }
+                      placeholder="Tagline"
+                      className="w-full border rounded-lg px-3 py-2 text-sm"
+                    />
+                    <input
+                      value={siteSettings.supportEmail}
+                      onChange={(e) =>
+                        setSiteSettings({ ...siteSettings, supportEmail: e.target.value })
+                      }
+                      placeholder="Support Email"
+                      className="w-full border rounded-lg px-3 py-2 text-sm"
+                    />
+                    <input
+                      value={siteSettings.phone}
+                      onChange={(e) =>
+                        setSiteSettings({ ...siteSettings, phone: e.target.value })
+                      }
+                      placeholder="Phone"
+                      className="w-full border rounded-lg px-3 py-2 text-sm"
+                    />
+                    <input
+                      value={siteSettings.hqLocation}
+                      onChange={(e) =>
+                        setSiteSettings({ ...siteSettings, hqLocation: e.target.value })
+                      }
+                      placeholder="HQ Location"
+                      className="w-full border rounded-lg px-3 py-2 text-sm"
+                    />
+                    <textarea
+                      rows={3}
+                      value={siteSettings.policyNote}
+                      onChange={(e) =>
+                        setSiteSettings({ ...siteSettings, policyNote: e.target.value })
+                      }
+                      placeholder="Policy Note"
+                      className="w-full border rounded-lg px-3 py-2 text-sm"
+                    />
+                    <button
+                      type="submit"
+                      className="px-5 py-2.5 rounded-lg bg-[#0b1f3a] text-white font-semibold text-sm"
+                    >
+                      Save Settings
+                    </button>
+                  </form>
+                )}
+              </section>
             )}
-          </section>
+          </div>
         )}
       </main>
 
       {/* Footer */}
-      <footer className="bg-[#0b1f3a] text-slate-300 text-sm border-t border-white/10 print:hidden">
-        <div className="max-w-6xl mx-auto px-4 py-6 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            {siteSettings.brandName} • {siteSettings.supportEmail} • {siteSettings.phone}
+      <footer className="bg-[#0b1f3a] text-slate-300 text-sm border-t-4 border-amber-400 print:hidden">
+        <div className="max-w-6xl mx-auto px-4 py-10 grid grid-cols-1 md:grid-cols-3 gap-8">
+          <div className="space-y-2">
+            <div className="font-bold text-white text-base">{siteSettings.brandName}</div>
+            <p className="text-xs text-slate-400 leading-relaxed">{siteSettings.policyNote}</p>
           </div>
-          <button
-            onClick={() => navigate('#/admin')}
-            className="text-amber-300 underline"
-          >
-            Admin Portal
-          </button>
+          <div className="space-y-1.5 text-xs">
+            <div className="font-semibold text-amber-400 uppercase tracking-wider">Contact</div>
+            <div className="flex items-center gap-2">
+              <MapPin className="w-4 h-4 text-amber-400" />
+              {siteSettings.hqLocation}
+            </div>
+            <div className="flex items-center gap-2">
+              <Phone className="w-4 h-4 text-amber-400" />
+              {siteSettings.phone}
+            </div>
+            <div className="flex items-center gap-2">
+              <Mail className="w-4 h-4 text-amber-400" />
+              {siteSettings.supportEmail}
+            </div>
+          </div>
+          <div className="flex flex-col md:items-end justify-between gap-3 text-xs">
+            <div className="flex gap-4">
+              <button onClick={() => jumpToSection('services')} className="hover:text-white">
+                Services
+              </button>
+              <button onClick={() => jumpToSection('quote')} className="hover:text-white">
+                Quotes
+              </button>
+              <button
+                onClick={() => navigate('#/admin')}
+                className="text-amber-300 underline font-semibold"
+              >
+                Admin Portal
+              </button>
+            </div>
+            <div className="text-slate-400">
+              © {new Date().getFullYear()} {siteSettings.brandName}
+            </div>
+          </div>
         </div>
       </footer>
     </div>
