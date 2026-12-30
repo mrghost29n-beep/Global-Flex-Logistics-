@@ -137,15 +137,15 @@ const NAV_ITEMS = [
   { label: 'Sign In', hash: '#/portal' },
 ];
 
-const firebaseConfig = {
-  apiKey: 'YOUR_FIREBASE_API_KEY',
-  authDomain: 'YOUR_PROJECT.firebaseapp.com',
-  projectId: 'YOUR_PROJECT_ID',
-  storageBucket: 'YOUR_PROJECT.appspot.com',
-  messagingSenderId: 'YOUR_SENDER_ID',
-  appId: 'YOUR_APP_ID',
+const const firebaseConfig = {
+  apiKey: "AIzaSyDfc1zKX7sB-1gJcYjFn-nhvxavXGOf7SI",
+  authDomain: "global-flex-logistics.firebaseapp.com",
+  projectId: "global-flex-logistics",
+  storageBucket: "global-flex-logistics.firebasestorage.app",
+  messagingSenderId: "423511282761",
+  appId: "1:423511282761:web:b773aa845486918752db98",
+  measurementId: "G-LB1K5C8GLE"
 };
-
 const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
