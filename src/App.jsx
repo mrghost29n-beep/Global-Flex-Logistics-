@@ -21,6 +21,7 @@ import {
   Globe,
   Plane,
   Ship,
+  Truck,
   FileCheck2,
   Warehouse,
   Package,
@@ -60,7 +61,7 @@ const SHIPMENT_STAGES = [
   'Picked Up',
   'Origin Hub Processed',
   'Export Customs Cleared',
-  'In Transit (Air / Ocean)',
+  'In Transit (Air / Ocean / Land)',
   'Import Customs Cleared',
   'Out for Delivery',
   'Delivered',
@@ -80,6 +81,12 @@ const SERVICES = [
     tag: 'Cost-Effective Scale',
   },
   {
+    icon: Truck,
+    title: 'Land Freight',
+    desc: 'Reliable cross-border trucking, full truckload (FTL), and less-than-truckload (LTL) ground delivery.',
+    tag: 'Door-to-Door Ground',
+  },
+  {
     icon: FileCheck2,
     title: 'Customs Clearance',
     desc: 'Documentation review, HS classification, duties guidance, and compliance support across borders.',
@@ -96,7 +103,7 @@ const SERVICES = [
 const PROCESS_STEPS = [
   { step: '01', title: 'Request & Book', text: 'Submit cargo specs or receive your tracking code from dispatch.' },
   { step: '02', title: 'Pickup & Hub Check', text: 'Items are inspected, weighed, and processed at origin.' },
-  { step: '03', title: 'Customs & Transit', text: 'Clearance and live milestone updates across air or sea legs.' },
+  { step: '03', title: 'Customs & Transit', text: 'Clearance and live milestone updates across air, sea, or land legs.' },
   { step: '04', title: 'Delivery & Receipt', text: 'Final handoff with a printable shipment record.' },
 ];
 
@@ -480,8 +487,8 @@ export default function App() {
                     Management
                   </h1>
                   <p className="text-slate-200 text-base sm:text-lg max-w-2xl">
-                    Air freight, ocean containers, customs clearance, and verified milestone
-                    tracking—built for dependable international dispatch.
+                    Air freight, ocean containers, land trucking, customs clearance, and verified
+                    milestone tracking—built for dependable international dispatch.
                   </p>
                   <div className="flex flex-wrap gap-3 pt-1">
                     <button
@@ -607,7 +614,7 @@ export default function App() {
             <section className="max-w-6xl mx-auto px-4 pb-16 print:hidden">
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 {[
-                  { title: 'Services', desc: 'Air, ocean, customs, and warehousing.', hash: '#/services' },
+                  { title: 'Services', desc: 'Air, ocean, land, customs, and warehousing.', hash: '#/services' },
                   { title: 'How It Works', desc: 'See our 4-step dispatch process.', hash: '#/process' },
                   { title: 'Get a Quote', desc: 'Request a tailored freight estimate.', hash: '#/quote' },
                   { title: 'FAQ', desc: 'Common tracking and shipping questions.', hash: '#/faq' },
@@ -643,7 +650,7 @@ export default function App() {
               </p>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
               {SERVICES.map((item) => {
                 const Icon = item.icon;
                 return (
@@ -765,6 +772,7 @@ export default function App() {
                   >
                     <option>Air Freight</option>
                     <option>Ocean Freight</option>
+                    <option>Land Freight</option>
                     <option>Customs Clearance</option>
                     <option>Warehousing</option>
                   </select>
@@ -998,6 +1006,7 @@ export default function App() {
                       >
                         <option>Air Freight</option>
                         <option>Ocean Freight</option>
+                        <option>Land Freight</option>
                         <option>Customs Clearance</option>
                         <option>Warehousing</option>
                       </select>
