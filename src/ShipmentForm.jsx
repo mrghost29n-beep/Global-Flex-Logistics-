@@ -5,7 +5,7 @@ import {
   PAYMENT_STATUSES,
   TRACKING_STATUSES,
   generateTrackingNumber,
-} from "../shipmentSchema";
+} from "./shipmentSchema";
 
 const EMPTY_FORM = {
   trackingNumber: generateTrackingNumber(),
