@@ -85,6 +85,14 @@ const SHIPMENT_STAGES = [
   'Delivered',
 ];
 
+const PROGRESS_STEPS = [
+  { key: 'Order Confirmed', label: 'Order Confirmed', icon: CheckCircle2 },
+  { key: 'Picked by Courier', label: 'Picked by Courier', icon: Package },
+  { key: 'On The Way', label: 'On The Way', icon: Truck },
+  { key: 'Custom Hold', label: 'Custom Hold', icon: ShieldCheck },
+  { key: 'Delivered', label: 'Delivered', icon: Check },
+];
+
 const EDITORIAL_HIGHLIGHTS = [
   {
     title: 'Freight Forwarding',
@@ -247,6 +255,15 @@ function mapStageIndexFromStatus(status = '') {
   return 0;
 }
 
+function getProgressIndex(status = '') {
+  const s = status.toLowerCase();
+  if (s.includes('deliver')) return 4;
+  if (s.includes('custom') || s.includes('hold')) return 3;
+  if (s.includes('way') || s.includes('transit')) return 2;
+  if (s.includes('pick') || s.includes('courier')) return 1;
+  return 0;
+}
+
 function ScrollReveal({ children, className = '', delay = 0, direction = 'up' }) {
   const [visible, setVisible] = useState(false);
   const ref = useRef(null);
@@ -334,6 +351,416 @@ function ShipmentLiveMap({ shipment }) {
           className="w-full h-full border-0"
           loading="lazy"
         />
+      </div>
+    </div>
+  );
+}
+
+function ShipmentRouteCard({ shipment }) {
+  const oLat = parseFloat(
+    shipment?.originLat ?? shipment?.general?.originLat ?? shipment?.lat
+  );
+  const oLng = parseFloat(
+    shipment?.originLng ?? shipment?.general?.originLng ?? shipment?.lng
+  );
+  const dLat = parseFloat(
+    shipment?.destinationLat ?? shipment?.general?.destinationLat
+  );
+  const dLng = parseFloat(
+    shipment?.destinationLng ?? shipment?.general?.destinationLng
+  );
+
+  const hasOrigin = !Number.isNaN(oLat) && !Number.isNaN(oLng);
+  const hasDest = !Number.isNaN(dLat) && !Number.isNaN(dLng);
+
+  if (!hasOrigin && !hasDest) return null;
+
+  const lat1 = hasOrigin ? oLat : dLat;
+  const lng1 = hasOrigin ? oLng : dLng;
+  const lat2 = hasDest ? dLat : oLat;
+  const lng2 = hasDest ? dLng : oLng;
+
+  const minLat = Math.min(lat1, lat2) - 4;
+  const maxLat = Math.max(lat1, lat2) + 4;
+  const minLng = Math.min(lng1, lng2) - 6;
+  const maxLng = Math.max(lng1, lng2) + 6;
+
+  const bbox = `${minLng},${minLat},${maxLng},${maxLat}`;
+  const osmSrc = `https://www.openstreetmap.org/export/embed.html?bbox=${encodeURIComponent(
+    bbox
+  )}&layer=mapnik`;
+
+  const toPct = (lat, lng) => ({
+    x: Math.min(94, Math.max(6, ((lng - minLng) / (maxLng - minLng || 1)) * 100)),
+    y: Math.min(92, Math.max(8, (1 - (lat - minLat) / (maxLat - minLat || 1)) * 100)),
+  });
+
+  const p1 = toPct(lat1, lng1);
+  const p2 = toPct(lat2, lng2);
+
+  return (
+    <div className="bg-white rounded-2xl border shadow-sm overflow-hidden">
+      <div className="px-5 py-4 border-b flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5">
+          <MapPin className="w-5 h-5 text-[#0b1f3a]" />
+          <h3 className="font-bold text-lg text-[#0b1f3a]">Complete Shipment Route</h3>
+        </div>
+        <span className="text-xs text-slate-500">(Fixed Map View)</span>
+      </div>
+
+      <div className="relative w-full h-72 bg-slate-100">
+        <iframe
+          title="Shipment route map"
+          src={osmSrc}
+          className="w-full h-full border-0 pointer-events-none"
+          loading="lazy"
+        />
+        <svg
+          viewBox="0 0 100 100"
+          preserveAspectRatio="none"
+          className="absolute inset-0 w-full h-full"
+        >
+          {hasOrigin && hasDest && (
+            <line
+              x1={p1.x}
+              y1={p1.y}
+              x2={p2.x}
+              y2={p2.y}
+              stroke="#f59e0b"
+              strokeWidth="1.2"
+            />
+          )}
+          {hasOrigin && (
+            <circle
+              cx={p1.x}
+              cy={p1.y}
+              r="2.6"
+              fill="#f59e0b"
+              stroke="#ffffff"
+              strokeWidth="0.9"
+            />
+          )}
+          {hasDest && (
+            <circle
+              cx={p2.x}
+              cy={p2.y}
+              r="2.6"
+              fill="#16a34a"
+              stroke="#ffffff"
+              strokeWidth="0.9"
+            />
+          )}
+        </svg>
+
+        <a
+          href={`https://www.google.com/maps/dir/?api=1&origin=${lat1},${lng1}&destination=${lat2},${lng2}`}
+          target="_blank"
+          rel="noreferrer"
+          className="absolute bottom-3 right-3 px-3.5 py-2 rounded-lg bg-white text-[#0b1f3a] text-xs font-semibold shadow border hover:bg-slate-50 print:hidden"
+        >
+          Open in Google Maps
+        </a>
+      </div>
+    </div>
+  );
+}
+
+function ShipmentTrackerView({ shipment }) {
+  const [history, setHistory] = useState([]);
+
+  useEffect(() => {
+    const id = normalizeTrackingId(shipment?.trackingNumber || shipment?.id);
+    if (!id) return;
+    const unsub = onSnapshot(
+      collection(db, 'shipments', id, 'updates'),
+      (snap) => {
+        const rows = snap.docs
+          .map((d) => ({ id: d.id, ...d.data() }))
+          .sort((a, b) =>
+            String(b.timestamp || '').localeCompare(String(a.timestamp || ''))
+          );
+        setHistory(rows);
+      },
+      () => {}
+    );
+    return () => unsub();
+  }, [shipment]);
+
+  const activeIdx = getProgressIndex(shipment.status || shipment.stageLabel || '');
+  const payment = shipment.paymentStatus || 'Paid';
+  const weight = shipment.cargo?.weight || shipment.weight || 'N/A';
+  const mode = shipment.mode || shipment.shippingMethod || 'Air Freight';
+  const status = shipment.status || PROGRESS_STEPS[activeIdx].label;
+  const location = shipment.currentLocation || shipment.origin || '—';
+
+  const sender = shipment.parties?.sender || {};
+  const receiver = shipment.parties?.receiver || {};
+  const general = shipment.general || {};
+
+  return (
+    <div className="space-y-5 max-w-2xl mx-auto">
+      {/* Sender Information */}
+      <div className="bg-white rounded-2xl border p-5 shadow-sm space-y-2.5">
+        <div className="flex items-center gap-2 text-[#0b1f3a] font-bold text-lg">
+          <User className="w-5 h-5 text-amber-500" />
+          Sender Information
+        </div>
+        <div className="text-sm text-slate-700 space-y-1.5 pl-1">
+          <div className="font-semibold text-[#0b1f3a]">
+            {sender.name ||
+              shipment.senderName ||
+              shipment.senderDisplayName ||
+              '—'}
+          </div>
+          {(sender.email || shipment.senderEmail) && (
+            <div className="flex items-center gap-2 text-slate-600">
+              <Mail className="w-4 h-4 text-slate-400" />
+              <span>{sender.email || shipment.senderEmail}</span>
+            </div>
+          )}
+          {(sender.phone || shipment.senderPhone) && (
+            <div className="flex items-center gap-2 text-slate-600">
+              <Phone className="w-4 h-4 text-slate-400" />
+              <span>{sender.phone || shipment.senderPhone}</span>
+            </div>
+          )}
+          {(sender.address || shipment.pickupAddress) && (
+            <div className="flex items-start gap-2 text-slate-600">
+              <MapPin className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
+              <span>{sender.address || shipment.pickupAddress}</span>
+            </div>
+          )}
+          <div className="flex items-center gap-2 text-slate-600">
+            <Warehouse className="w-4 h-4 text-slate-400" />
+            <span>Origin: {shipment.origin || shipment.originCity || '—'}</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Receiver Information */}
+      <div className="bg-white rounded-2xl border p-5 shadow-sm space-y-2.5">
+        <div className="flex items-center gap-2 text-[#0b1f3a] font-bold text-lg">
+          <User className="w-5 h-5 text-amber-500" />
+          Receiver Information
+        </div>
+        <div className="text-sm text-slate-700 space-y-1.5 pl-1">
+          <div className="font-semibold text-[#0b1f3a]">
+            {receiver.name ||
+              shipment.receiverName ||
+              shipment.receiverDisplayName ||
+              '—'}
+          </div>
+          {(receiver.address || shipment.deliveryAddress) && (
+            <div className="flex items-start gap-2 text-slate-600">
+              <MapPin className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
+              <span>{receiver.address || shipment.deliveryAddress}</span>
+            </div>
+          )}
+          {(receiver.phone || shipment.receiverPhone) && (
+            <div className="flex items-center gap-2 text-slate-600">
+              <Phone className="w-4 h-4 text-slate-400" />
+              <span>{receiver.phone || shipment.receiverPhone}</span>
+            </div>
+          )}
+          {(receiver.email || shipment.receiverEmail) && (
+            <div className="flex items-center gap-2 text-slate-600">
+              <Mail className="w-4 h-4 text-slate-400" />
+              <span>{receiver.email || shipment.receiverEmail}</span>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Shipment Details */}
+      <div className="bg-white rounded-2xl border p-5 shadow-sm space-y-2">
+        <div className="flex items-center gap-2 text-[#0b1f3a] font-bold text-lg">
+          <Package className="w-5 h-5 text-amber-500" />
+          Shipment Details
+        </div>
+        <div className="text-sm text-slate-700 space-y-1.5">
+          <div>
+            <span className="text-slate-500">Weight:</span> <strong>{weight}</strong>
+          </div>
+          <div>
+            <span className="text-slate-500">Type:</span> <strong>{mode}</strong>
+          </div>
+          <div>
+            <span className="text-slate-500">Shipped:</span>{' '}
+            <strong>{general.shippedDate || shipment.shippedDate || '—'}</strong>
+          </div>
+        </div>
+      </div>
+
+      {/* Status Information */}
+      <div className="bg-white rounded-2xl border p-5 shadow-sm space-y-2">
+        <div className="flex items-center gap-2 text-[#0b1f3a] font-bold text-lg">
+          <Bell className="w-5 h-5 text-amber-500" />
+          Status Information
+        </div>
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <span className="text-slate-500">Status:</span>
+          <span className="px-3 py-1 rounded-full bg-blue-50 text-blue-700 font-semibold text-xs">
+            {status}
+          </span>
+        </div>
+        <div className="flex items-center gap-2 text-sm text-slate-700">
+          <MapPin className="w-4 h-4 text-slate-400" />
+          <span className="text-slate-500">Location:</span>
+          <strong>{location}</strong>
+        </div>
+      </div>
+
+      {/* Shipment Progress */}
+      <div className="bg-white rounded-2xl border p-5 shadow-sm space-y-4">
+        <h3 className="font-bold text-lg text-[#0b1f3a]">Shipment Progress</h3>
+        <div className="space-y-4">
+          {PROGRESS_STEPS.map((step, idx) => {
+            const Icon = step.icon;
+            const reached = idx <= activeIdx;
+            const dateLabel =
+              idx === 0
+                ? general.pickupDate || shipment.pickupDate || ''
+                : idx === 1
+                ? general.shippedDate || shipment.shippedDate || ''
+                : '';
+            return (
+              <div key={step.key} className="flex items-start gap-4">
+                <div
+                  className={`w-11 h-11 rounded-full flex items-center justify-center shrink-0 ${
+                    reached
+                      ? 'bg-[#0b1f3a] text-amber-400'
+                      : 'bg-slate-100 text-slate-400'
+                  }`}
+                >
+                  <Icon className="w-5 h-5" />
+                </div>
+                <div className="pt-1">
+                  <div
+                    className={`font-semibold ${
+                      reached ? 'text-[#0b1f3a]' : 'text-slate-400'
+                    }`}
+                  >
+                    {step.label}
+                  </div>
+                  {dateLabel && (
+                    <div className="text-xs text-slate-500 mt-0.5">{dateLabel}</div>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Shipment History */}
+      <div className="bg-white rounded-2xl border p-5 shadow-sm space-y-4">
+        <div className="flex items-center gap-2 text-[#0b1f3a] font-bold text-lg">
+          <Clock className="w-5 h-5 text-amber-500" />
+          Shipment History
+        </div>
+        {history.length === 0 ? (
+          <div className="border-l-2 border-slate-200 pl-4 space-y-1">
+            <div className="text-xs text-slate-500">
+              {general.shippedDate || shipment.shippedDate || 'Latest Update'}
+            </div>
+            <span className="inline-block px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 text-xs font-semibold">
+              {status}
+            </span>
+            <div className="font-bold text-[#0b1f3a] text-sm">{location}</div>
+            <p className="text-sm text-slate-600">
+              {general.statusNote ||
+                'Your shipment has been confirmed and is being processed.'}
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-4 border-l-2 border-slate-200 ml-2 pl-4">
+            {history.map((h) => (
+              <div key={h.id} className="space-y-1">
+                <div className="text-xs text-slate-500">
+                  {h.timestamp ? new Date(h.timestamp).toLocaleString() : ''}
+                </div>
+                <span className="inline-block px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 text-xs font-semibold">
+                  {h.status}
+                </span>
+                <div className="font-bold text-[#0b1f3a] text-sm">{h.location}</div>
+                {h.note && <p className="text-sm text-slate-600">{h.note}</p>}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Complete Shipment Route */}
+      <ShipmentRouteCard shipment={shipment} />
+
+      {/* Parcel Information */}
+      <div className="bg-white rounded-2xl border shadow-sm overflow-hidden">
+        <div className="px-5 py-4 border-b flex items-center justify-between">
+          <div className="flex items-center gap-2 text-[#0b1f3a] font-bold text-lg">
+            <Package className="w-5 h-5 text-amber-500" />
+            Parcel Information
+          </div>
+          <span className="text-xs font-mono text-slate-500">
+            {shipment.trackingNumber || shipment.id}
+          </span>
+        </div>
+
+        <div className="p-5 space-y-3">
+          {[
+            {
+              label: 'Payment Status',
+              value: payment,
+              valueClass:
+                payment.toLowerCase() === 'paid'
+                  ? 'text-emerald-600 font-bold'
+                  : 'text-amber-700 font-bold',
+            },
+            { label: 'Weight', value: weight },
+            {
+              label: 'Pickup Date',
+              value: general.pickupDate || shipment.pickupDate || '—',
+            },
+            {
+              label: 'Expected Delivery',
+              value:
+                general.expectedDelivery ||
+                shipment.expectedDelivery ||
+                shipment.estimatedDeliveryDate ||
+                '—',
+            },
+            { label: 'Delivery Mode', value: mode },
+          ].map((row) => (
+            <div
+              key={row.label}
+              className="bg-slate-50 rounded-xl p-4 border border-slate-100"
+            >
+              <div className="text-xs font-semibold text-slate-500">{row.label}</div>
+              <div
+                className={`text-base mt-1 ${
+                  row.valueClass || 'text-[#0b1f3a] font-medium'
+                }`}
+              >
+                {row.value}
+              </div>
+            </div>
+          ))}
+
+          <div className="bg-slate-50 rounded-xl p-4 border border-slate-100">
+            <div className="text-xs font-semibold text-slate-500">Tracking Status</div>
+            <span className="inline-block mt-1.5 px-3 py-1 rounded-full bg-blue-50 text-blue-700 text-xs font-semibold">
+              {status}
+            </span>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="w-full mt-2 py-3 rounded-xl bg-[#0b1f3a] text-white font-bold inline-flex items-center justify-center gap-2 hover:bg-[#13325c] print:hidden"
+          >
+            <Printer className="w-4 h-4" />
+            Print Receipt
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -536,14 +963,46 @@ export default function App() {
     }, 350);
   };
 
-  const handleTrackSearch = (e) => {
+  const handleTrackSearch = async (e) => {
     e.preventDefault();
     const cleaned = normalizeTrackingId(trackingCode);
     if (!cleaned) return;
     const found = shipments.find(
       (s) => (s.trackingNumber || s.id).toUpperCase() === cleaned
     );
-    setSelectedShipment(found || { notFound: true, trackingNumber: cleaned });
+    if (!found) {
+      setSelectedShipment({ notFound: true, trackingNumber: cleaned });
+      document.getElementById('tracking-result')?.scrollIntoView({ behavior: 'smooth' });
+      return;
+    }
+
+    let merged = { ...found };
+    try {
+      const privSnap = await getDoc(doc(db, 'shipmentsPrivate', cleaned));
+      if (privSnap.exists()) {
+        const priv = privSnap.data();
+        merged = {
+          ...merged,
+          ...priv,
+          general: { ...(merged.general || {}), ...(priv.general || {}) },
+          parties: {
+            sender: {
+              ...(merged.parties?.sender || {}),
+              ...(priv.parties?.sender || {}),
+            },
+            receiver: {
+              ...(merged.parties?.receiver || {}),
+              ...(priv.parties?.receiver || {}),
+            },
+          },
+          cargo: { ...(merged.cargo || {}), ...(priv.cargo || {}) },
+        };
+      }
+    } catch {
+      // Public tracking view still works if private doc is restricted by rules
+    }
+
+    setSelectedShipment(merged);
     document.getElementById('tracking-result')?.scrollIntoView({ behavior: 'smooth' });
   };
 
@@ -658,12 +1117,27 @@ export default function App() {
               priv.customerEmail ?? general.customerEmail ?? merged.customerEmail ?? ''
             ),
             senderName: priv.senderName ?? parties.sender?.name ?? merged.senderName ?? '',
+            senderEmail: priv.senderEmail ?? parties.sender?.email ?? merged.senderEmail ?? '',
+            senderPhone: priv.senderPhone ?? parties.sender?.phone ?? merged.senderPhone ?? '',
             receiverName:
               priv.receiverName ?? parties.receiver?.name ?? merged.receiverName ?? '',
+            receiverEmail:
+              priv.receiverEmail ?? parties.receiver?.email ?? merged.receiverEmail ?? '',
+            receiverPhone:
+              priv.receiverPhone ?? parties.receiver?.phone ?? merged.receiverPhone ?? '',
             pickupAddress:
               priv.pickupAddress ?? addresses.pickup ?? merged.pickupAddress ?? '',
             deliveryAddress:
               priv.deliveryAddress ?? addresses.delivery ?? merged.deliveryAddress ?? '',
+            shippedDate: general.shippedDate ?? merged.shippedDate ?? '',
+            pickupDate: general.pickupDate ?? merged.pickupDate ?? '',
+            estimatedDeliveryDate:
+              general.expectedDelivery ?? merged.estimatedDeliveryDate ?? '',
+            statusNote: general.statusNote ?? merged.statusNote ?? '',
+            originLat: general.originLat ?? merged.originLat ?? '',
+            originLng: general.originLng ?? merged.originLng ?? '',
+            destinationLat: general.destinationLat ?? merged.destinationLat ?? '',
+            destinationLng: general.destinationLng ?? merged.destinationLng ?? '',
             cargo: {
               ...(merged.cargo || {}),
               ...(general.cargo || {}),
@@ -728,6 +1202,39 @@ export default function App() {
         previousShipment?.destination ||
         '';
 
+      const mergedGeneral = {
+        ...(privatePayload?.general || {}),
+        ...(formData.general || {}),
+        shippedDate: formData.shippedDate || '',
+        pickupDate: formData.pickupDate || '',
+        expectedDelivery:
+          formData.estimatedDeliveryDate || formData.expectedDelivery || '',
+        statusNote: formData.statusNote || '',
+        originLat: formData.originLat || '',
+        originLng: formData.originLng || '',
+        destinationLat: formData.destinationLat || '',
+        destinationLng: formData.destinationLng || '',
+        lat: formData.lat || formData.originLat || '',
+        lng: formData.lng || formData.originLng || '',
+      };
+
+      const mergedParties = {
+        sender: {
+          ...(privatePayload?.parties?.sender || {}),
+          name: formData.senderName || '',
+          email: formData.senderEmail || '',
+          phone: formData.senderPhone || '',
+          address: formData.senderAddress || formData.pickupAddress || '',
+        },
+        receiver: {
+          ...(privatePayload?.parties?.receiver || {}),
+          name: formData.receiverName || '',
+          email: formData.receiverEmail || '',
+          phone: formData.receiverPhone || '',
+          address: formData.receiverAddress || formData.deliveryAddress || '',
+        },
+      };
+
       await setDoc(
         doc(db, 'shipments', trackingId),
         {
@@ -738,8 +1245,16 @@ export default function App() {
           mode: publicPayload.shippingMethod || publicPayload.category,
           stageIndex,
           stageLabel: SHIPMENT_STAGES[stageIndex] || publicPayload.status,
-          lat: privatePayload?.general?.lat ?? '',
-          lng: privatePayload?.general?.lng ?? '',
+          lat: mergedGeneral.lat,
+          lng: mergedGeneral.lng,
+          originLat: mergedGeneral.originLat,
+          originLng: mergedGeneral.originLng,
+          destinationLat: mergedGeneral.destinationLat,
+          destinationLng: mergedGeneral.destinationLng,
+          shippedDate: mergedGeneral.shippedDate,
+          pickupDate: mergedGeneral.pickupDate,
+          expectedDelivery: mergedGeneral.expectedDelivery,
+          statusNote: mergedGeneral.statusNote,
           updatedAt: serverTimestamp(),
         },
         { merge: true }
@@ -749,10 +1264,20 @@ export default function App() {
         doc(db, 'shipmentsPrivate', trackingId),
         {
           ...privatePayload,
+          general: mergedGeneral,
+          parties: mergedParties,
+          cargo: {
+            ...(privatePayload?.cargo || {}),
+            ...(formData.cargo || {}),
+          },
           trackingNumber: trackingId,
           customerEmail: normalizedCustomerEmail,
           senderName: formData.senderName || '',
+          senderEmail: formData.senderEmail || '',
+          senderPhone: formData.senderPhone || '',
           receiverName: formData.receiverName || '',
+          receiverEmail: formData.receiverEmail || '',
+          receiverPhone: formData.receiverPhone || '',
           pickupAddress: formData.pickupAddress || '',
           deliveryAddress: formData.deliveryAddress || '',
           categoryDetails: {
@@ -773,15 +1298,17 @@ export default function App() {
       const locationChanged =
         !previousShipment ||
         previousShipment.currentLocation !== publicPayload.currentLocation;
+      const noteChanged =
+        (formData.statusNote || '') !== (previousShipment?.statusNote || '');
 
-      if (statusChanged || locationChanged) {
+      if (statusChanged || locationChanged || noteChanged) {
         const matched = TRACKING_STATUSES.find(
           (s) => s.label === publicPayload.status
         );
         await addDoc(collection(db, 'shipments', trackingId, 'updates'), {
           status: publicPayload.status,
           location: publicPayload.currentLocation,
-          note: matched?.note || '',
+          note: formData.statusNote || matched?.note || '',
           timestamp: new Date().toISOString(),
           updatedBy: auth.currentUser?.email || 'admin',
         });
@@ -1169,7 +1696,7 @@ export default function App() {
                         Track Your Shipment
                       </div>
                       <p className="text-sm text-slate-600 mt-1">
-                        Enter a tracking code to view all 8 stages, live map, and print a receipt.
+                        Enter a tracking code to view parcel details, progress, route map, and print a receipt.
                       </p>
                       <form onSubmit={handleTrackSearch} className="mt-4 space-y-3">
                         <div className="relative">
@@ -1199,7 +1726,7 @@ export default function App() {
             <div id="tracking-result" className="max-w-6xl mx-auto px-4 py-8">
               {selectedShipment?.notFound && (
                 <ScrollReveal direction="up">
-                  <div className="bg-white border border-red-200 text-red-700 rounded-2xl p-5 shadow">
+                  <div className="bg-white border border-red-200 text-red-700 rounded-2xl p-5 shadow max-w-2xl mx-auto">
                     No shipment found for <strong>{selectedShipment.trackingNumber}</strong>. Check
                     the code or contact dispatch.
                   </div>
@@ -1208,68 +1735,7 @@ export default function App() {
 
               {selectedShipment && !selectedShipment.notFound && (
                 <ScrollReveal direction="up">
-                  <div className="bg-white rounded-2xl shadow-lg border p-6 space-y-6">
-                    <div className="flex flex-wrap items-center justify-between gap-4 border-b pb-4">
-                      <div>
-                        <div className="text-xs uppercase tracking-wider text-slate-500">
-                          Official Shipment Record
-                        </div>
-                        <h2 className="text-2xl font-bold text-[#0b1f3a]">
-                          {selectedShipment.trackingNumber}
-                        </h2>
-                        <p className="text-sm text-slate-600">
-                          {selectedShipment.origin} → {selectedShipment.destination}{' '}
-                          {selectedShipment.mode ? `• ${selectedShipment.mode}` : ''}
-                        </p>
-                      </div>
-                      <button
-                        onClick={() => window.print()}
-                        className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0b1f3a] text-white text-sm font-semibold print:hidden"
-                      >
-                        <Printer className="w-4 h-4" />
-                        Print Receipt
-                      </button>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
-                      <div className="bg-slate-50 p-3.5 rounded-xl">
-                        <span className="text-slate-500 block text-xs">Sender</span>
-                        <strong className="text-[#0b1f3a]">
-                          {selectedShipment.senderDisplayName || selectedShipment.senderName || '—'}
-                        </strong>
-                      </div>
-                      <div className="bg-slate-50 p-3.5 rounded-xl">
-                        <span className="text-slate-500 block text-xs">Receiver</span>
-                        <strong className="text-[#0b1f3a]">
-                          {selectedShipment.receiverDisplayName || selectedShipment.receiverName || '—'}
-                        </strong>
-                      </div>
-                    </div>
-
-                    <ShipmentLiveMap shipment={selectedShipment} />
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
-                      {SHIPMENT_STAGES.map((label, idx) => {
-                        const done = idx <= (selectedShipment.stageIndex ?? 0);
-                        return (
-                          <div
-                            key={label}
-                            className={`p-3.5 rounded-xl border text-sm ${
-                              done
-                                ? 'bg-[#0b1f3a] text-white border-[#0b1f3a]'
-                                : 'bg-slate-50 text-slate-500 border-slate-200'
-                            }`}
-                          >
-                            <div className="flex items-center justify-between text-xs opacity-80">
-                              <span>Stage {idx + 1}</span>
-                              {done && <CheckCircle2 className="w-4 h-4 text-amber-400" />}
-                            </div>
-                            <div className="font-semibold mt-1">{label}</div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
+                  <ShipmentTrackerView shipment={selectedShipment} />
                 </ScrollReveal>
               )}
             </div>
