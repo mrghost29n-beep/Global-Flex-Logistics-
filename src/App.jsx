@@ -432,7 +432,8 @@ export default function App() {
       setAuthError(err.message || 'Could not send password reset email.');
     }
   };
-    const handleStartEditShipment = async (publicShipment) => {
+
+  const handleStartEditShipment = async (publicShipment) => {
     const trackingId = normalizeTrackingId(
       publicShipment.trackingNumber || publicShipment.id
     );
@@ -495,7 +496,7 @@ export default function App() {
 
     setEditingShipment(merged);
   };
-  
+
   const handleSaveShipment = async (formData, previousShipment = null) => {
     const trackingId = normalizeTrackingId(formData.trackingNumber);
     if (!trackingId) return;
@@ -534,8 +535,8 @@ export default function App() {
           mode: publicPayload.shippingMethod || publicPayload.category,
           stageIndex,
           stageLabel: SHIPMENT_STAGES[stageIndex] || publicPayload.status,
-          lat: privatePayload.general.lat ?? '',
-          lng: privatePayload.general.lng ?? '',
+          lat: privatePayload?.general?.lat ?? '',
+          lng: privatePayload?.general?.lng ?? '',
           updatedAt: serverTimestamp(),
         },
         { merge: true }
@@ -545,6 +546,20 @@ export default function App() {
         doc(db, 'shipmentsPrivate', trackingId),
         {
           ...privatePayload,
+          trackingNumber: trackingId,
+          customerEmail: (formData.customerEmail || '').trim().toLowerCase(),
+          senderName: formData.senderName || '',
+          receiverName: formData.receiverName || '',
+          pickupAddress: formData.pickupAddress || '',
+          deliveryAddress: formData.deliveryAddress || '',
+          categoryDetails: {
+            ...(privatePayload?.categoryDetails || {}),
+            ...(formData.categoryDetails || {}),
+          },
+          totalCost: formData.totalCost ?? '',
+          amountPaid: formData.amountPaid ?? '',
+          paymentStatus: formData.paymentStatus || 'Unpaid',
+          internalNotes: formData.internalNotes || '',
           updatedAt: serverTimestamp(),
         },
         { merge: true }
@@ -573,7 +588,8 @@ export default function App() {
         trackingNumber: trackingId,
         action: previousShipment ? 'UPDATE_SHIPMENT' : 'CREATE_SHIPMENT',
         status: publicPayload.status,
-        paymentStatus: privatePayload.financials.paymentStatus,
+        paymentStatus:
+          formData.paymentStatus || privatePayload?.financials?.paymentStatus || 'Unpaid',
         actor: auth.currentUser?.email || 'admin',
         timestamp: new Date().toISOString(),
       });
@@ -1371,11 +1387,12 @@ export default function App() {
                                 </div>
                               </div>
                               <div className="flex items-center gap-2">
-                              <button
-                                type="button"
-                                onClick={() => handleStartEditShipment(s)}
-                                className="px-3 py-1.5 text-xs rounded border font-medium">
-                                Edit
+                                <button
+                                  type="button"
+                                  onClick={() => handleStartEditShipment(s)}
+                                  className="px-3 py-1.5 text-xs rounded border font-medium"
+                                >
+                                  Edit
                                 </button>
                                 <button
                                   type="button"
