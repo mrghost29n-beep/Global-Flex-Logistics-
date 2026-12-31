@@ -48,6 +48,11 @@ import {
   Bell,
   MapPin,
   User,
+  HelpCircle,
+  Star,
+  Check,
+  Network,
+  Quote,
 } from 'lucide-react';
 import ShipmentForm from './ShipmentForm';
 import {
@@ -80,36 +85,96 @@ const SHIPMENT_STAGES = [
   'Delivered',
 ];
 
+const EDITORIAL_HIGHLIGHTS = [
+  {
+    title: 'Freight Forwarding',
+    desc: 'We handle the coordination and management of your freight shipments, whether by air, sea, or land. Our team ensures efficient customs clearance, documentation, and timely delivery to the desired destination.',
+  },
+  {
+    title: 'Warehousing and Distribution',
+    desc: 'We offer secure and strategically located warehousing facilities to store your goods. Our experts manage inventory, pick and pack, and provide efficient distribution services so products reach recipients promptly.',
+  },
+  {
+    title: 'Express Delivery',
+    desc: 'If you have time-sensitive shipments requiring urgent delivery, our express delivery services are designed to meet tight deadlines with expedited shipping options and real-time milestone visibility.',
+  },
+];
+
 const SERVICES = [
   {
     icon: Plane,
     title: 'Air Freight',
     desc: 'Priority door-to-airport and door-to-door air cargo for time-sensitive commercial and personal shipments.',
     tag: '2–5 Days Typical',
+    image:
+      'https://images.unsplash.com/photo-1436491865332-7a61a109cc05?auto=format&fit=crop&w=1000&q=80',
   },
   {
     icon: Ship,
-    title: 'Ocean Freight',
-    desc: 'Full-container (FCL) and consolidated (LCL) sea shipping connecting major global ports reliably.',
+    title: 'Ocean Freight & Cargo',
+    desc: 'Comprehensive cargo protection and container shipping (FCL/LCL) connecting major global ports reliably.',
     tag: 'Cost-Effective Scale',
+    image:
+      'https://images.unsplash.com/photo-1586528116311-ad8dd3c8310d?auto=format&fit=crop&w=1000&q=80',
   },
   {
     icon: Truck,
-    title: 'Land Freight',
-    desc: 'Reliable cross-border trucking, full truckload (FTL), and less-than-truckload (LTL) ground delivery.',
+    title: 'Trucking & Land Freight',
+    desc: 'An extensive network of trusted carriers for reliable cross-border trucking, FTL, and LTL ground delivery.',
     tag: 'Door-to-Door Ground',
+    image:
+      'https://images.unsplash.com/photo-1601584115197-04ecc0da31d7?auto=format&fit=crop&w=1000&q=80',
+  },
+  {
+    icon: Package,
+    title: 'Packaging & Labeling',
+    desc: 'Custom packaging solutions and international labeling guidance designed to protect fragile and high-value cargo.',
+    tag: 'Export Ready',
+    image:
+      'https://images.unsplash.com/photo-1566576912321-d58ddd7a6088?auto=format&fit=crop&w=1000&q=80',
+  },
+  {
+    icon: Warehouse,
+    title: 'Warehousing & Storage',
+    desc: '24/7 monitored storage facilities with strict access control for short-term staging and long-term inventory.',
+    tag: 'Verified Hubs',
+    image:
+      'https://images.unsplash.com/photo-1553413077-190dd305871c?auto=format&fit=crop&w=1000&q=80',
   },
   {
     icon: FileCheck2,
     title: 'Customs Clearance',
-    desc: 'Documentation review, HS classification, duties guidance, and compliance support across borders.',
+    desc: 'Documentation review, HS classification, duties guidance, and compliance support across international borders.',
     tag: 'End-to-End Docs',
+    image:
+      'https://images.unsplash.com/photo-1494412574643-ff11b0a5c1c3?auto=format&fit=crop&w=1000&q=80',
+  },
+];
+
+const GLOBAL_NETWORK_POINTS = [
+  'Our extensive network of partners and carriers offers comprehensive coverage across major countries and regions.',
+  'Established carrier relationships ensure efficient transportation to virtually any international destination.',
+  'We reach major commercial cities, regional hubs, and hard-to-access destinations with live milestone tracking.',
+];
+
+const TESTIMONIALS = [
+  {
+    name: 'Michael Rodriguez',
+    role: 'Supply Chain Manager',
+    quote:
+      'Global Flex Logistics has streamlined our international shipping operations. Their real-time tracking system and reliable delivery times have helped us cut delays significantly.',
   },
   {
-    icon: Warehouse,
-    title: 'Warehousing & Dispatch',
-    desc: 'Secure staging, labeling, inventory checks, and coordinated last-mile handoff.',
-    tag: 'Verified Hubs',
+    name: 'Sarah Jenkins',
+    role: 'Operations Director',
+    quote:
+      'Customs clearance and documentation used to slow down every shipment. Their dispatch team keeps us informed at every stage until final handoff.',
+  },
+  {
+    name: 'David Okafor',
+    role: 'Import/Export Coordinator',
+    quote:
+      'From air cargo to last-mile trucking, having live location updates and printable shipment receipts in one portal makes client reporting effortless.',
   },
 ];
 
@@ -122,16 +187,24 @@ const PROCESS_STEPS = [
 
 const FAQS = [
   {
-    q: 'How do I track a shipment?',
-    a: 'Enter your tracking number in the search bar on the Home page to view all 8 milestones, the live map, and a printable receipt.',
+    q: 'Can I ship items of any size internationally?',
+    a: 'We support small parcels, palletized cargo, and full containers (FCL/LCL). Share your dimensions on the Quote page and dispatch will confirm the best transport mode.',
   },
   {
-    q: 'How do I get notified when my shipment updates?',
-    a: 'Open Sign In, create an account with the same email linked to your shipment, and your dashboard will update live whenever dispatch changes your status or location.',
+    q: 'Do you provide insurance for international shipments?',
+    a: 'Yes. Comprehensive cargo protection options are available against loss, damage, or theft during transit.',
   },
   {
-    q: 'Can I request a freight quote directly on the site?',
-    a: 'Yes. Open the Get a Quote page—submissions go straight to the dispatch inbox.',
+    q: 'Is tracking available for international shipments?',
+    a: 'Yes. Enter your tracking number on the Home page to view all 8 milestones, the live map, and a printable receipt—or sign in to receive live in-app status updates.',
+  },
+  {
+    q: 'How long does international shipping typically take?',
+    a: 'Express air freight typically takes 2–5 business days depending on customs clearance and destination. Ocean and ground transit times vary by route.',
+  },
+  {
+    q: 'What documents are required for international shipping?',
+    a: 'Requirements depend on cargo type and destination, typically including a commercial invoice, packing list, and customs declaration. Our team guides you through every form.',
   },
 ];
 
@@ -214,6 +287,18 @@ function ScrollReveal({ children, className = '', delay = 0, direction = 'up' })
   );
 }
 
+function SectionHeading({ title, subtitle }) {
+  return (
+    <div className="text-center max-w-2xl mx-auto space-y-3">
+      <h2 className="text-2xl sm:text-3xl font-extrabold tracking-wide uppercase text-[#0b1f3a]">
+        {title}
+      </h2>
+      <div className="w-16 h-1 bg-amber-400 mx-auto rounded-full" />
+      {subtitle && <p className="text-sm text-slate-600">{subtitle}</p>}
+    </div>
+  );
+}
+
 function ShipmentLiveMap({ shipment }) {
   const lat = parseFloat(shipment?.lat);
   const lng = parseFloat(shipment?.lng);
@@ -273,6 +358,7 @@ export default function App() {
   const [trackingCode, setTrackingCode] = useState('');
   const [selectedShipment, setSelectedShipment] = useState(null);
   const [openFaq, setOpenFaq] = useState(0);
+  const [testimonialIdx, setTestimonialIdx] = useState(0);
 
   // Quote form state
   const [quoteForm, setQuoteForm] = useState({
@@ -419,6 +505,13 @@ export default function App() {
     return () => unsubQuotes();
   }, [isAdmin]);
 
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setTestimonialIdx((prev) => (prev + 1) % TESTIMONIALS.length);
+    }, 6500);
+    return () => clearInterval(timer);
+  }, []);
+
   const navigate = (hash) => {
     window.location.hash = hash;
     setRoute(hash);
@@ -426,6 +519,20 @@ export default function App() {
     setAuthError('');
     setAuthNotice('');
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const scrollToTracker = () => {
+    if (currentPage !== 'home') {
+      navigate('#/');
+      setTimeout(() => {
+        document.getElementById('tracking-input')?.focus();
+      }, 250);
+      return;
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    setTimeout(() => {
+      document.getElementById('tracking-input')?.focus();
+    }, 350);
   };
 
   const handleTrackSearch = (e) => {
@@ -730,6 +837,8 @@ export default function App() {
     return 'home';
   }, [route]);
 
+  const activeTestimonial = TESTIMONIALS[testimonialIdx];
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col overflow-x-clip">
       {/* Top Bar */}
@@ -819,6 +928,7 @@ export default function App() {
       <main className="flex-1">
         {currentPage === 'home' && (
           <>
+            {/* Hero */}
             <section className="bg-[#0b1f3a] text-white pt-12 pb-16 px-4">
               <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
                 <div
@@ -876,6 +986,7 @@ export default function App() {
                         <div className="relative">
                           <Search className="w-5 h-5 text-slate-400 absolute left-3.5 top-3" />
                           <input
+                            id="tracking-input"
                             value={trackingCode}
                             onChange={(e) => setTrackingCode(e.target.value)}
                             placeholder="e.g. GFL-2026-001"
@@ -895,6 +1006,7 @@ export default function App() {
               </div>
             </section>
 
+            {/* Tracking Result */}
             <div id="tracking-result" className="max-w-6xl mx-auto px-4 py-8">
               {selectedShipment?.notFound && (
                 <ScrollReveal direction="up">
@@ -973,27 +1085,242 @@ export default function App() {
               )}
             </div>
 
-            <section className="max-w-6xl mx-auto px-4 pb-16 print:hidden">
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                {[
-                  { title: 'Services', desc: 'Air, ocean, land, customs, and warehousing.', hash: '#/services' },
-                  { title: 'How It Works', desc: 'See our 4-step dispatch process.', hash: '#/process' },
-                  { title: 'Get a Quote', desc: 'Request a tailored freight estimate.', hash: '#/quote' },
-                  { title: 'Sign In', desc: 'Sign in for live shipment alerts.', hash: '#/portal' },
-                ].map((card, idx) => (
-                  <ScrollReveal key={card.hash} delay={idx * 80} direction="up">
-                    <button
-                      onClick={() => navigate(card.hash)}
-                      className="w-full h-full bg-white border rounded-2xl p-5 text-left hover:shadow-md hover:border-amber-400 transition group"
-                    >
-                      <div className="font-bold text-[#0b1f3a] flex items-center justify-between">
-                        {card.title}
-                        <ArrowRight className="w-4 h-4 text-amber-500 group-hover:translate-x-1 transition" />
-                      </div>
-                      <p className="text-xs text-slate-600 mt-1.5">{card.desc}</p>
-                    </button>
+            {/* Editorial Highlights */}
+            <section className="max-w-6xl mx-auto px-4 py-12 print:hidden">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+                {EDITORIAL_HIGHLIGHTS.map((item, idx) => (
+                  <ScrollReveal key={item.title} delay={idx * 90} direction="up">
+                    <div className="space-y-3">
+                      <h3 className="text-xl font-bold text-[#0b1f3a]">{item.title}</h3>
+                      <p className="text-sm text-slate-600 leading-relaxed">{item.desc}</p>
+                      <button
+                        onClick={() => navigate('#/services')}
+                        className="inline-flex items-center gap-1.5 text-sm font-semibold text-amber-700 hover:text-[#0b1f3a] transition"
+                      >
+                        Learn More
+                        <ArrowRight className="w-4 h-4" />
+                      </button>
+                    </div>
                   </ScrollReveal>
                 ))}
+              </div>
+            </section>
+
+            {/* About Us */}
+            <section id="about" className="bg-white border-y py-16 px-4 print:hidden">
+              <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-2 gap-10 items-center">
+                <ScrollReveal direction="left">
+                  <div className="rounded-2xl overflow-hidden shadow-lg border border-slate-200">
+                    <img
+                      src="https://images.unsplash.com/photo-1586528116311-ad8dd3c8310d?auto=format&fit=crop&w=1200&q=80"
+                      alt="Global Flex Logistics Agency freight operations"
+                      className="w-full h-80 object-cover"
+                    />
+                  </div>
+                </ScrollReveal>
+                <ScrollReveal direction="right" delay={100}>
+                  <div className="space-y-5">
+                    <h2 className="text-3xl font-extrabold text-[#0b1f3a]">About Us</h2>
+                    <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
+                      <strong>{siteSettings.brandName}</strong> is dedicated to providing efficient,
+                      secure, and reliable international shipping solutions. With coordinated air,
+                      sea, and land partners, we handle every step from origin pickup and customs
+                      documentation to verified last-mile delivery.
+                    </p>
+                    <div className="flex items-start gap-3.5 pt-2">
+                      <div className="w-11 h-11 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                        <Network className="w-6 h-6" />
+                      </div>
+                      <div>
+                        <h3 className="font-bold text-[#0b1f3a]">
+                          Transparency and open communication
+                        </h3>
+                        <p className="text-sm text-slate-600 mt-1">
+                          We keep clients updated with clear milestone tracking, live map
+                          visibility, and instant in-app status notices.
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                </ScrollReveal>
+              </div>
+            </section>
+
+            {/* Our Services (Photo-backed Grid) */}
+            <section className="max-w-6xl mx-auto px-4 py-16 space-y-10 print:hidden">
+              <ScrollReveal direction="up">
+                <SectionHeading
+                  title="Our Services"
+                  subtitle="Comprehensive freight, storage, packaging, and customs solutions built around your route."
+                />
+              </ScrollReveal>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                {SERVICES.map((item, idx) => (
+                  <ScrollReveal key={item.title} delay={idx * 70} direction="up">
+                    <div className="h-full bg-white rounded-2xl border overflow-hidden shadow-sm hover:shadow-md transition flex flex-col">
+                      <img
+                        src={item.image}
+                        alt={item.title}
+                        className="w-full h-48 object-cover"
+                        loading="lazy"
+                      />
+                      <div className="p-6 flex-1 flex flex-col justify-between space-y-4">
+                        <div className="space-y-2">
+                          <h3 className="font-extrabold uppercase tracking-wide text-sm text-[#0b1f3a]">
+                            {item.title}
+                          </h3>
+                          <p className="text-sm text-slate-600 leading-relaxed">{item.desc}</p>
+                        </div>
+                        <button
+                          onClick={() => navigate('#/quote')}
+                          className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-700 hover:text-[#0b1f3a]"
+                        >
+                          Request a Quote
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  </ScrollReveal>
+                ))}
+              </div>
+            </section>
+
+            {/* Full-Bleed Track Your Package Banner */}
+            <section
+              className="relative bg-[#071528] text-white py-20 px-4 print:hidden"
+              style={{
+                backgroundImage:
+                  "linear-gradient(rgba(7,21,40,0.82), rgba(7,21,40,0.88)), url('https://images.unsplash.com/photo-1494412574643-ff11b0a5c1c3?auto=format&fit=crop&w=1600&q=80')",
+                backgroundSize: 'cover',
+                backgroundPosition: 'center',
+              }}
+            >
+              <ScrollReveal direction="up">
+                <div className="max-w-2xl mx-auto text-center space-y-5">
+                  <h2 className="text-3xl sm:text-4xl font-extrabold">Track Your Package</h2>
+                  <p className="text-slate-200 text-sm sm:text-base">
+                    Monitor real-time status, current hub location, and delivery milestones for all
+                    your active shipments.
+                  </p>
+                  <button
+                    onClick={scrollToTracker}
+                    className="px-10 py-3 rounded-xl border-2 border-amber-400 text-amber-300 font-bold hover:bg-amber-400 hover:text-[#0b1f3a] transition"
+                  >
+                    Track
+                  </button>
+                </div>
+              </ScrollReveal>
+            </section>
+
+            {/* Global Network & Visibility */}
+            <section className="max-w-6xl mx-auto px-4 py-16 grid grid-cols-1 lg:grid-cols-2 gap-10 items-center print:hidden">
+              <ScrollReveal direction="left">
+                <div className="space-y-4">
+                  <h2 className="text-3xl font-extrabold text-[#0b1f3a]">Global Network</h2>
+                  <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
+                    Our network of trusted carriers and customs agents enables comprehensive
+                    coverage across major trade lanes and international destinations.
+                  </p>
+                  <ul className="space-y-3 pt-2">
+                    {GLOBAL_NETWORK_POINTS.map((point) => (
+                      <li key={point} className="flex items-start gap-2.5 text-sm text-slate-700">
+                        <Check className="w-5 h-5 text-amber-500 shrink-0 mt-0.5" />
+                        <span>{point}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </ScrollReveal>
+              <ScrollReveal direction="right" delay={100}>
+                <div className="rounded-2xl overflow-hidden shadow-lg border border-slate-200">
+                  <img
+                    src="https://images.unsplash.com/photo-1578575437130-527eed3abbec?auto=format&fit=crop&w=1200&q=80"
+                    alt="International container ship at port"
+                    className="w-full h-80 object-cover"
+                    loading="lazy"
+                  />
+                </div>
+              </ScrollReveal>
+            </section>
+
+            {/* Testimonial Carousel */}
+            <section
+              className="relative bg-[#071528] text-white py-20 px-4 print:hidden"
+              style={{
+                backgroundImage:
+                  "linear-gradient(rgba(7,21,40,0.84), rgba(7,21,40,0.9)), url('https://images.unsplash.com/photo-1601584115197-04ecc0da31d7?auto=format&fit=crop&w=1600&q=80')",
+                backgroundSize: 'cover',
+                backgroundPosition: 'center',
+              }}
+            >
+              <div className="max-w-3xl mx-auto text-center space-y-5">
+                <div className="w-16 h-16 rounded-full bg-amber-400 text-[#0b1f3a] mx-auto flex items-center justify-center font-extrabold text-xl shadow-lg">
+                  {activeTestimonial.name.charAt(0)}
+                </div>
+                <div>
+                  <div className="text-xl font-bold">{activeTestimonial.name}</div>
+                  <div className="text-xs text-slate-300 mt-0.5">{activeTestimonial.role}</div>
+                </div>
+                <div className="flex items-center justify-center gap-1 text-amber-400">
+                  {Array.from({ length: 5 }).map((_, i) => (
+                    <Star key={i} className="w-4 h-4 fill-current" />
+                  ))}
+                </div>
+                <p className="text-base sm:text-lg italic text-slate-100 leading-relaxed max-w-2xl mx-auto">
+                  <Quote className="w-5 h-5 text-amber-400 inline mr-2 -mt-1" />
+                  {activeTestimonial.quote}
+                </p>
+                <div className="flex items-center justify-center gap-2 pt-2">
+                  {TESTIMONIALS.map((t, idx) => (
+                    <button
+                      key={t.name}
+                      type="button"
+                      onClick={() => setTestimonialIdx(idx)}
+                      aria-label={`View testimonial from ${t.name}`}
+                      className={`h-2.5 rounded-full transition-all ${
+                        idx === testimonialIdx ? 'w-6 bg-amber-400' : 'w-2.5 bg-white/40'
+                      }`}
+                    />
+                  ))}
+                </div>
+              </div>
+            </section>
+
+            {/* Home FAQ Preview */}
+            <section className="max-w-3xl mx-auto px-4 py-16 space-y-8 print:hidden">
+              <ScrollReveal direction="up">
+                <SectionHeading title="Frequently Asked Questions" />
+              </ScrollReveal>
+              <div className="space-y-3">
+                {FAQS.map((item, idx) => {
+                  const open = openFaq === idx;
+                  return (
+                    <ScrollReveal key={item.q} delay={idx * 60} direction="up">
+                      <div className="bg-white rounded-2xl border overflow-hidden">
+                        <button
+                          type="button"
+                          onClick={() => setOpenFaq(open ? -1 : idx)}
+                          className="w-full px-5 py-4 flex items-center justify-between gap-3 text-left font-semibold text-[#0b1f3a]"
+                        >
+                          <span className="inline-flex items-center gap-2.5">
+                            <HelpCircle className="w-5 h-5 text-amber-500 shrink-0" />
+                            <span>{item.q}</span>
+                          </span>
+                          <ChevronDown
+                            className={`w-5 h-5 text-amber-600 shrink-0 transition-transform ${
+                              open ? 'rotate-180' : ''
+                            }`}
+                          />
+                        </button>
+                        {open && (
+                          <div className="px-5 pb-4 pl-12 text-sm text-slate-600 border-t pt-3">
+                            {item.a}
+                          </div>
+                        )}
+                      </div>
+                    </ScrollReveal>
+                  );
+                })}
               </div>
             </section>
           </>
@@ -1175,68 +1502,59 @@ export default function App() {
         )}
 
         {currentPage === 'services' && (
-          <section className="max-w-6xl mx-auto px-4 py-14 space-y-8">
+          <section className="max-w-6xl mx-auto px-4 py-14 space-y-10">
             <ScrollReveal direction="up">
-              <div className="max-w-2xl">
-                <div className="text-xs font-bold uppercase tracking-wider text-amber-600">
-                  Core Capabilities
-                </div>
-                <h1 className="text-3xl font-bold text-[#0b1f3a] mt-1">
-                  Logistics Solutions Tailored to Your Route
-                </h1>
-                <p className="text-sm text-slate-600 mt-2">
-                  Explore our full suite of international shipping, customs, and staging services.
-                </p>
-              </div>
+              <SectionHeading
+                title="Our Services"
+                subtitle="Explore our full suite of international shipping, customs, packaging, and storage services."
+              />
             </ScrollReveal>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
               {SERVICES.map((item, idx) => {
                 const Icon = item.icon;
                 return (
                   <ScrollReveal key={item.title} delay={idx * 80} direction="up">
-                    <div className="h-full bg-white rounded-2xl border p-6 shadow-sm hover:shadow-md transition flex flex-col justify-between">
-                      <div className="space-y-3">
-                        <div className="w-12 h-12 rounded-xl bg-[#0b1f3a] text-amber-400 flex items-center justify-center">
-                          <Icon className="w-6 h-6" />
+                    <div className="h-full bg-white rounded-2xl border overflow-hidden shadow-sm hover:shadow-md transition flex flex-col">
+                      <img
+                        src={item.image}
+                        alt={item.title}
+                        className="w-full h-44 object-cover"
+                        loading="lazy"
+                      />
+                      <div className="p-6 flex-1 flex flex-col justify-between space-y-4">
+                        <div className="space-y-3">
+                          <div className="w-10 h-10 rounded-lg bg-[#0b1f3a] text-amber-400 flex items-center justify-center">
+                            <Icon className="w-5 h-5" />
+                          </div>
+                          <h3 className="font-bold text-lg text-[#0b1f3a]">{item.title}</h3>
+                          <p className="text-sm text-slate-600 leading-relaxed">{item.desc}</p>
                         </div>
-                        <h3 className="font-bold text-lg text-[#0b1f3a]">{item.title}</h3>
-                        <p className="text-sm text-slate-600 leading-relaxed">{item.desc}</p>
-                      </div>
-                      <div className="mt-5 pt-3 border-t text-xs font-semibold text-amber-700">
-                        {item.tag}
+                        <div className="pt-3 border-t flex items-center justify-between text-xs font-semibold">
+                          <span className="text-amber-700">{item.tag}</span>
+                          <button
+                            onClick={() => navigate('#/quote')}
+                            className="inline-flex items-center gap-1 text-[#0b1f3a] hover:text-amber-700"
+                          >
+                            Quote <ArrowRight className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       </div>
                     </div>
                   </ScrollReveal>
                 );
               })}
             </div>
-
-            <ScrollReveal direction="up" delay={120}>
-              <div className="pt-2">
-                <button
-                  onClick={() => navigate('#/quote')}
-                  className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-amber-400 text-[#0b1f3a] font-bold hover:bg-amber-300"
-                >
-                  Request a Quote for a Service
-                  <ArrowRight className="w-4 h-4" />
-                </button>
-              </div>
-            </ScrollReveal>
           </section>
         )}
 
         {currentPage === 'process' && (
           <section className="max-w-6xl mx-auto px-4 py-14 space-y-8">
             <ScrollReveal direction="up">
-              <div className="max-w-2xl">
-                <div className="text-xs font-bold uppercase tracking-wider text-amber-600">
-                  Workflow
-                </div>
-                <h1 className="text-3xl font-bold text-[#0b1f3a] mt-1">
-                  How Every Shipment Moves
-                </h1>
-              </div>
+              <SectionHeading
+                title="How It Works"
+                subtitle="Four coordinated steps from booking to final receipt."
+              />
             </ScrollReveal>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
@@ -1333,16 +1651,9 @@ export default function App() {
         )}
 
         {currentPage === 'faq' && (
-          <section className="max-w-3xl mx-auto px-4 py-14 space-y-6">
+          <section className="max-w-3xl mx-auto px-4 py-14 space-y-8">
             <ScrollReveal direction="up">
-              <div>
-                <div className="text-xs font-bold uppercase tracking-wider text-amber-600">
-                  Answers
-                </div>
-                <h1 className="text-3xl font-bold text-[#0b1f3a] mt-1">
-                  Frequently Asked Questions
-                </h1>
-              </div>
+              <SectionHeading title="Frequently Asked Questions" />
             </ScrollReveal>
             <div className="space-y-3">
               {FAQS.map((item, idx) => {
@@ -1353,17 +1664,20 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() => setOpenFaq(open ? -1 : idx)}
-                        className="w-full px-5 py-4 flex items-center justify-between text-left font-semibold text-[#0b1f3a]"
+                        className="w-full px-5 py-4 flex items-center justify-between gap-3 text-left font-semibold text-[#0b1f3a]"
                       >
-                        <span>{item.q}</span>
+                        <span className="inline-flex items-center gap-2.5">
+                          <HelpCircle className="w-5 h-5 text-amber-500 shrink-0" />
+                          <span>{item.q}</span>
+                        </span>
                         <ChevronDown
-                          className={`w-5 h-5 text-amber-600 transition-transform ${
+                          className={`w-5 h-5 text-amber-600 shrink-0 transition-transform ${
                             open ? 'rotate-180' : ''
                           }`}
                         />
                       </button>
                       {open && (
-                        <div className="px-5 pb-4 text-sm text-slate-600 border-t pt-3">
+                        <div className="px-5 pb-4 pl-12 text-sm text-slate-600 border-t pt-3">
                           {item.a}
                         </div>
                       )}
@@ -1680,41 +1994,86 @@ export default function App() {
 
       {/* Footer */}
       <footer className="bg-[#0b1f3a] text-slate-300 text-sm border-t-4 border-amber-400 print:hidden">
-        <div className="max-w-6xl mx-auto px-4 py-10 grid grid-cols-1 md:grid-cols-3 gap-8">
-          <div className="space-y-2">
+        <div className="max-w-6xl mx-auto px-4 py-12 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
+          <div className="space-y-3">
             <div className="font-bold text-white text-base">{siteSettings.brandName}</div>
-            <p className="text-xs text-slate-400 leading-relaxed">{siteSettings.policyNote}</p>
-          </div>
-          <div className="space-y-1.5 text-xs">
-            <div className="font-semibold text-amber-400 uppercase tracking-wider">Contact</div>
-            <div className="flex items-center gap-2">
-              <Phone className="w-4 h-4 text-amber-400" />
-              {siteSettings.phone}
+            <p className="text-xs text-slate-400 leading-relaxed">
+              Experience dependable speed, security, and global reach. Contact us today to handle
+              your freight and logistics needs.
+            </p>
+            <div className="flex items-center gap-2 pt-1">
+              {['X', 'f', 'ig', 'in'].map((label) => (
+                <a
+                  key={label}
+                  href="#/quote"
+                  className="w-8 h-8 rounded-full bg-amber-400 text-[#0b1f3a] text-xs font-extrabold flex items-center justify-center hover:bg-amber-300 transition"
+                >
+                  {label}
+                </a>
+              ))}
             </div>
-            <div className="flex items-center gap-2">
-              <Mail className="w-4 h-4 text-amber-400" />
-              {siteSettings.supportEmail}
-            </div>
           </div>
-          <div className="flex flex-col md:items-end justify-between gap-3 text-xs">
-            <div className="flex flex-wrap gap-4">
+
+          <div className="space-y-2 text-xs">
+            <div className="font-semibold text-amber-400 uppercase tracking-wider">
+              Useful Links
+            </div>
+            <div className="flex flex-col items-start gap-2">
               <button onClick={() => navigate('#/')} className="hover:text-white">
                 Home
               </button>
               <button onClick={() => navigate('#/services')} className="hover:text-white">
                 Services
               </button>
-              <button onClick={() => navigate('#/quote')} className="hover:text-white">
-                Quotes
+              <button onClick={() => navigate('#/process')} className="hover:text-white">
+                How It Works
+              </button>
+              <button onClick={() => navigate('#/faq')} className="hover:text-white">
+                FAQ
               </button>
               <button onClick={() => navigate('#/portal')} className="hover:text-white">
                 Sign In
               </button>
             </div>
-            <div className="text-slate-400">
-              © {new Date().getFullYear()} {siteSettings.brandName}
+          </div>
+
+          <div className="space-y-2 text-xs">
+            <div className="font-semibold text-amber-400 uppercase tracking-wider">
+              Our Services
+            </div>
+            <div className="flex flex-col items-start gap-2">
+              {SERVICES.slice(0, 5).map((s) => (
+                <button
+                  key={s.title}
+                  onClick={() => navigate('#/services')}
+                  className="hover:text-white text-left"
+                >
+                  {s.title}
+                </button>
+              ))}
             </div>
           </div>
+
+          <div className="space-y-2 text-xs">
+            <div className="font-semibold text-amber-400 uppercase tracking-wider">
+              Contact Us
+            </div>
+            <div className="flex items-center gap-2">
+              <Phone className="w-4 h-4 text-amber-400 shrink-0" />
+              <span>{siteSettings.phone}</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <Mail className="w-4 h-4 text-amber-400 shrink-0" />
+              <span>{siteSettings.supportEmail}</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <Clock className="w-4 h-4 text-amber-400 shrink-0" />
+              <span>{siteSettings.hours}</span>
+            </div>
+          </div>
+        </div>
+        <div className="border-t border-white/10 py-4 text-center text-xs text-slate-400">
+          © {new Date().getFullYear()} {siteSettings.brandName}. {siteSettings.policyNote}
         </div>
       </footer>
     </div>
