@@ -210,6 +210,7 @@ const FAQS = [
 
 const NAV_ITEMS = [
   { label: 'Home', hash: '#/' },
+  { label: 'About Us', hash: '#/about' },
   { label: 'Services', hash: '#/services' },
   { label: 'How It Works', hash: '#/process' },
   { label: 'Get a Quote', hash: '#/quote' },
@@ -829,6 +830,7 @@ export default function App() {
 
   const currentPage = useMemo(() => {
     if (route.startsWith('#/admin')) return 'admin';
+    if (route.startsWith('#/about')) return 'about';
     if (route.startsWith('#/portal')) return 'portal';
     if (route.startsWith('#/services')) return 'services';
     if (route.startsWith('#/process')) return 'process';
@@ -926,6 +928,193 @@ export default function App() {
 
       {/* Page Content */}
       <main className="flex-1">
+        {currentPage === 'about' && (
+          <div className="space-y-16 pb-16">
+            {/* Hero Banner */}
+            <section className="bg-[#0b1f3a] text-white py-16 px-4 border-b-4 border-amber-400">
+              <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+                <div className="lg:col-span-7 space-y-4">
+                  <ScrollReveal direction="up">
+                    <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-400/15 border border-amber-400/40 text-amber-300 text-xs font-semibold">
+                      <ShieldCheck className="w-4 h-4" />
+                      11 Years of Proven Freight Excellence (Est. 2015)
+                    </div>
+                  </ScrollReveal>
+                  <ScrollReveal direction="up" delay={100}>
+                    <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight leading-tight">
+                      Built on <span className="text-amber-400">11 Years</span> of Borderless Logistics
+                    </h1>
+                  </ScrollReveal>
+                  <ScrollReveal direction="up" delay={200}>
+                    <p className="text-slate-200 text-base sm:text-lg max-w-2xl leading-relaxed">
+                      Since 2015, <strong>{siteSettings.brandName}</strong> has helped businesses,
+                      exporters, and private shippers move air, ocean, and land cargo with clarity,
+                      accountability, and on-time execution.
+                    </p>
+                  </ScrollReveal>
+                </div>
+
+                <div className="lg:col-span-5">
+                  <ScrollReveal direction="right" delay={150}>
+                    <div className="rounded-2xl overflow-hidden shadow-2xl border border-white/15">
+                      <img
+                        src="https://images.unsplash.com/photo-1586528116311-ad8dd3c8310d?auto=format&fit=crop&w=1200&q=80"
+                        alt="Global Flex Logistics Agency port and container operations"
+                        className="w-full h-72 object-cover"
+                      />
+                    </div>
+                  </ScrollReveal>
+                </div>
+              </div>
+            </section>
+
+            {/* Experience Metrics */}
+            <section className="max-w-6xl mx-auto px-4">
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                {[
+                  { value: '11+', label: 'Years in Operation' },
+                  { value: '8-Stage', label: 'Milestone Visibility' },
+                  { value: 'Air • Sea • Land', label: 'Multi-Modal Coverage' },
+                  { value: '24/7', label: 'Hub & Status Monitoring' },
+                ].map((stat, idx) => (
+                  <ScrollReveal key={stat.label} delay={idx * 70} direction="up">
+                    <div className="bg-white rounded-2xl border p-6 text-center shadow-sm">
+                      <div className="text-2xl sm:text-3xl font-extrabold text-[#0b1f3a]">
+                        {stat.value}
+                      </div>
+                      <div className="text-xs sm:text-sm text-slate-600 mt-1 font-medium">
+                        {stat.label}
+                      </div>
+                    </div>
+                  </ScrollReveal>
+                ))}
+              </div>
+            </section>
+
+            {/* Story & Mission */}
+            <section className="max-w-6xl mx-auto px-4 grid grid-cols-1 lg:grid-cols-2 gap-10 items-start">
+              <ScrollReveal direction="left">
+                <div className="bg-white rounded-2xl border p-7 sm:p-8 shadow-sm space-y-4">
+                  <div className="text-xs font-bold uppercase tracking-wider text-amber-600">
+                    Our Story
+                  </div>
+                  <h2 className="text-2xl sm:text-3xl font-extrabold text-[#0b1f3a]">
+                    Over a Decade of Solving Complex Routes
+                  </h2>
+                  <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
+                    What started 11 years ago as a focused dispatch operation has grown into a
+                    multi-modal logistics partner handling urgent air freight, consolidated and full
+                    ocean containers, cross-border trucking, custom packaging, and bonded staging.
+                  </p>
+                  <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
+                    International shipping rarely fails because of distance alone—it stalls when
+                    paperwork, carrier handoffs, or status updates are disconnected. Our operational
+                    model keeps documentation, customs coordination, and real-time tracking under one roof.
+                  </p>
+                </div>
+              </ScrollReveal>
+
+              <ScrollReveal direction="right" delay={100}>
+                <div className="bg-[#0b1f3a] text-white rounded-2xl p-7 sm:p-8 shadow-sm space-y-5">
+                  <div className="text-xs font-bold uppercase tracking-wider text-amber-400">
+                    Why Shippers Stay With Us
+                  </div>
+                  <h2 className="text-2xl sm:text-3xl font-extrabold">
+                    Experience You Can Verify
+                  </h2>
+                  <ul className="space-y-3.5 text-sm text-slate-200">
+                    {[
+                      'Proactive customs & HS-code readiness to reduce avoidable port delays.',
+                      'Transparent milestone tracking with live map coordinates and printable receipts.',
+                      'Dedicated routing across FCL/LCL ocean, priority air, and FTL/LTL ground.',
+                      'Direct client portal notifications whenever status or hub location changes.',
+                    ].map((point) => (
+                      <li key={point} className="flex items-start gap-2.5">
+                        <Check className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+                        <span>{point}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </ScrollReveal>
+            </section>
+
+            {/* Core Values */}
+            <section className="max-w-6xl mx-auto px-4 space-y-8">
+              <ScrollReveal direction="up">
+                <SectionHeading
+                  title="Our Core Standards"
+                  subtitle="The principles guiding every pickup, customs clearance, and final delivery."
+                />
+              </ScrollReveal>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                {[
+                  {
+                    icon: Network,
+                    title: 'Transparency & Communication',
+                    desc: 'Clear timelines, honest transit expectations, and immediate alerts when milestones shift.',
+                  },
+                  {
+                    icon: ShieldCheck,
+                    title: 'Cargo Integrity & Compliance',
+                    desc: 'Structured inspection, protective packaging guidance, and regulatory documentation checks.',
+                  },
+                  {
+                    icon: Globe,
+                    title: 'Adaptable Global Execution',
+                    desc: 'Flexible carrier switching and contingency routing when weather, congestion, or demand spikes.',
+                  },
+                ].map((val, idx) => {
+                  const Icon = val.icon;
+                  return (
+                    <ScrollReveal key={val.title} delay={idx * 80} direction="up">
+                      <div className="h-full bg-white rounded-2xl border p-6 shadow-sm space-y-3">
+                        <div className="w-11 h-11 rounded-xl bg-[#0b1f3a] text-amber-400 flex items-center justify-center">
+                          <Icon className="w-5 h-5" />
+                        </div>
+                        <h3 className="font-bold text-lg text-[#0b1f3a]">{val.title}</h3>
+                        <p className="text-sm text-slate-600 leading-relaxed">{val.desc}</p>
+                      </div>
+                    </ScrollReveal>
+                  );
+                })}
+              </div>
+            </section>
+
+            {/* CTA */}
+            <section className="max-w-6xl mx-auto px-4">
+              <ScrollReveal direction="up">
+                <div className="bg-white rounded-2xl border-t-4 border-amber-400 p-8 shadow-sm flex flex-wrap items-center justify-between gap-6">
+                  <div className="space-y-1 max-w-xl">
+                    <h2 className="text-2xl font-extrabold text-[#0b1f3a]">
+                      Planning Your Next Shipment?
+                    </h2>
+                    <p className="text-sm text-slate-600">
+                      Put 11 years of freight coordination to work—request a tailored quote or track an
+                      active dispatch.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-3">
+                    <button
+                      onClick={() => navigate('#/quote')}
+                      className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-amber-400 text-[#0b1f3a] font-bold hover:bg-amber-300"
+                    >
+                      Request a Quote
+                      <ArrowRight className="w-4 h-4" />
+                    </button>
+                    <button
+                      onClick={() => navigate('#/')}
+                      className="px-5 py-3 rounded-xl bg-[#0b1f3a] text-white font-semibold hover:bg-[#13325c]"
+                    >
+                      Track a Shipment
+                    </button>
+                  </div>
+                </div>
+              </ScrollReveal>
+            </section>
+          </div>
+        )}
+
         {currentPage === 'home' && (
           <>
             {/* Hero */}
@@ -2021,6 +2210,9 @@ export default function App() {
             <div className="flex flex-col items-start gap-2">
               <button onClick={() => navigate('#/')} className="hover:text-white">
                 Home
+              </button>
+              <button onClick={() => navigate('#/about')} className="hover:text-white">
+                About Us
               </button>
               <button onClick={() => navigate('#/services')} className="hover:text-white">
                 Services
