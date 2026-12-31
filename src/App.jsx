@@ -33,7 +33,6 @@ import {
   Printer,
   LogOut,
   Settings,
-  Plus,
   Trash2,
   CheckCircle2,
   KeyRound,
@@ -49,6 +48,13 @@ import {
   MapPin,
   User,
 } from 'lucide-react';
+import ShipmentForm from './components/ShipmentForm';
+import {
+  buildPublicShipmentPayload,
+  buildPrivateShipmentPayload,
+  normalizeTrackingId,
+  TRACKING_STATUSES,
+} from './shipmentSchema';
 
 const ADMIN_EMAILS = ['globalflexlogistics@gmail.com'];
 
@@ -150,6 +156,18 @@ const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
 
+function mapStageIndexFromStatus(status = '') {
+  const normalized = status.toLowerCase();
+  if (normalized.includes('delivered')) return 7;
+  if (normalized.includes('out for delivery')) return 6;
+  if (normalized.includes('import') || normalized.includes('destination')) return 5;
+  if (normalized.includes('transit') || normalized.includes('facility')) return 4;
+  if (normalized.includes('customs')) return 3;
+  if (normalized.includes('processing')) return 2;
+  if (normalized.includes('received') || normalized.includes('picked')) return 1;
+  return 0;
+}
+
 function ShipmentLiveMap({ shipment }) {
   const lat = parseFloat(shipment?.lat);
   const lng = parseFloat(shipment?.lng);
@@ -224,19 +242,11 @@ export default function App() {
   const [authNotice, setAuthNotice] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  // Admin tabs & shipment form
+  // Admin tabs & SMS form state
   const [adminTab, setAdminTab] = useState('shipments');
-  const [newTracking, setNewTracking] = useState('');
-  const [customerEmail, setCustomerEmail] = useState('');
-  const [senderName, setSenderName] = useState('');
-  const [receiverName, setReceiverName] = useState('');
-  const [origin, setOrigin] = useState('');
-  const [destination, setDestination] = useState('');
-  const [currentLocation, setCurrentLocation] = useState('');
-  const [lat, setLat] = useState('');
-  const [lng, setLng] = useState('');
-  const [mode, setMode] = useState('Air Freight');
-  const [stageIndex, setStageIndex] = useState(0);
+  const [editingShipment, setEditingShipment] = useState(null);
+  const [savingShipment, setSavingShipment] = useState(false);
+  const [saveMessage, setSaveMessage] = useState('');
 
   const isAdmin = useMemo(() => {
     if (!user?.email) return false;
@@ -330,7 +340,7 @@ export default function App() {
 
   const handleTrackSearch = (e) => {
     e.preventDefault();
-    const cleaned = trackingCode.trim().toUpperCase();
+    const cleaned = normalizeTrackingId(trackingCode);
     if (!cleaned) return;
     const found = shipments.find(
       (s) => (s.trackingNumber || s.id).toUpperCase() === cleaned
@@ -422,42 +432,99 @@ export default function App() {
     }
   };
 
-  const handleSaveShipment = async (e) => {
-    e.preventDefault();
-    const code = newTracking.trim().toUpperCase();
-    if (!code) return;
+  const handleSaveShipment = async (formData, previousShipment = null) => {
+    const trackingId = normalizeTrackingId(formData.trackingNumber);
+    if (!trackingId) return;
 
-    await setDoc(
-      doc(db, 'shipments', code),
-      {
-        trackingNumber: code,
-        customerEmail: customerEmail.trim().toLowerCase(),
-        senderName: senderName.trim(),
-        receiverName: receiverName.trim(),
-        origin: origin.trim(),
-        destination: destination.trim(),
-        currentLocation: currentLocation.trim(),
-        lat: lat.trim(),
-        lng: lng.trim(),
-        mode,
-        stageIndex: Number(stageIndex),
-        stageLabel: SHIPMENT_STAGES[Number(stageIndex)] || SHIPMENT_STAGES[0],
-        updatedAt: serverTimestamp(),
-      },
-      { merge: true }
-    );
+    setSavingShipment(true);
+    setSaveMessage('');
 
-    setNewTracking('');
-    setCustomerEmail('');
-    setSenderName('');
-    setReceiverName('');
-    setOrigin('');
-    setDestination('');
-    setCurrentLocation('');
-    setLat('');
-    setLng('');
-    setMode('Air Freight');
-    setStageIndex(0);
+    try {
+      const publicPayload = buildPublicShipmentPayload({
+        ...formData,
+        trackingNumber: trackingId,
+      });
+      const privatePayload = buildPrivateShipmentPayload({
+        ...formData,
+        trackingNumber: trackingId,
+      });
+
+      const stageIndex = mapStageIndexFromStatus(publicPayload.status);
+      const originLabel =
+        [publicPayload.originCity, publicPayload.originCountry].filter(Boolean).join(', ') ||
+        previousShipment?.origin ||
+        '';
+      const destinationLabel =
+        [publicPayload.destinationCity, publicPayload.destinationCountry]
+          .filter(Boolean)
+          .join(', ') ||
+        previousShipment?.destination ||
+        '';
+
+      // 1. Public-safe shipment document
+      await setDoc(
+        doc(db, 'shipments', trackingId),
+        {
+          ...publicPayload,
+          origin: originLabel,
+          destination: destinationLabel,
+          mode: publicPayload.shippingMethod || publicPayload.category,
+          stageIndex,
+          stageLabel: SHIPMENT_STAGES[stageIndex] || publicPayload.status,
+          lat: privatePayload.general.lat ?? '',
+          lng: privatePayload.general.lng ?? '',
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
+
+      // 2. Admin-only private document
+      await setDoc(
+        doc(db, 'shipmentsPrivate', trackingId),
+        {
+          ...privatePayload,
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
+
+      // 3. Timeline entry on create or when status/location changes
+      const statusChanged =
+        !previousShipment || previousShipment.status !== publicPayload.status;
+      const locationChanged =
+        !previousShipment ||
+        previousShipment.currentLocation !== publicPayload.currentLocation;
+
+      if (statusChanged || locationChanged) {
+        const matched = TRACKING_STATUSES.find(
+          (s) => s.label === publicPayload.status
+        );
+        await addDoc(collection(db, 'shipments', trackingId, 'updates'), {
+          status: publicPayload.status,
+          location: publicPayload.currentLocation,
+          note: matched?.note || '',
+          timestamp: new Date().toISOString(),
+          updatedBy: auth.currentUser?.email || 'admin',
+        });
+      }
+
+      // 4. Audit log entry
+      await addDoc(collection(db, 'auditLogs'), {
+        trackingNumber: trackingId,
+        action: previousShipment ? 'UPDATE_SHIPMENT' : 'CREATE_SHIPMENT',
+        status: publicPayload.status,
+        paymentStatus: privatePayload.financials.paymentStatus,
+        actor: auth.currentUser?.email || 'admin',
+        timestamp: new Date().toISOString(),
+      });
+
+      setEditingShipment(null);
+      setSaveMessage(`Saved ${trackingId} to public, private, timeline, and audit logs.`);
+    } catch (err) {
+      setSaveMessage(err?.message || 'Failed to save shipment.');
+    } finally {
+      setSavingShipment(false);
+    }
   };
 
   const handleDeleteShipment = async (id) => {
@@ -573,7 +640,6 @@ export default function App() {
       <main className="flex-1">
         {currentPage === 'home' && (
           <>
-            {/* Hero + Tracking */}
             <section className="bg-[#0b1f3a] text-white pt-12 pb-16 px-4">
               <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
                 <div className="lg:col-span-7 space-y-5">
@@ -606,7 +672,6 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* Tracking Card */}
                 <div className="lg:col-span-5 bg-white text-slate-900 rounded-2xl p-6 shadow-2xl border-t-4 border-amber-400">
                   <div className="flex items-center gap-2 text-[#0b1f3a] font-bold text-lg">
                     <Package className="w-5 h-5 text-amber-500" />
@@ -636,7 +701,6 @@ export default function App() {
               </div>
             </section>
 
-            {/* Tracking Result */}
             <div id="tracking-result" className="max-w-6xl mx-auto px-4 py-8">
               {selectedShipment?.notFound && (
                 <div className="bg-white border border-red-200 text-red-700 rounded-2xl p-5 shadow">
@@ -673,13 +737,13 @@ export default function App() {
                     <div className="bg-slate-50 p-3.5 rounded-xl">
                       <span className="text-slate-500 block text-xs">Sender</span>
                       <strong className="text-[#0b1f3a]">
-                        {selectedShipment.senderName || '—'}
+                        {selectedShipment.senderDisplayName || selectedShipment.senderName || '—'}
                       </strong>
                     </div>
                     <div className="bg-slate-50 p-3.5 rounded-xl">
                       <span className="text-slate-500 block text-xs">Receiver</span>
                       <strong className="text-[#0b1f3a]">
-                        {selectedShipment.receiverName || '—'}
+                        {selectedShipment.receiverDisplayName || selectedShipment.receiverName || '—'}
                       </strong>
                     </div>
                   </div>
@@ -711,7 +775,6 @@ export default function App() {
               )}
             </div>
 
-            {/* Quick Navigation Cards */}
             <section className="max-w-6xl mx-auto px-4 pb-16 print:hidden">
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 {[
@@ -1203,101 +1266,28 @@ export default function App() {
 
                 {adminTab === 'shipments' && (
                   <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                    <form
-                      onSubmit={handleSaveShipment}
-                      className="bg-white p-5 rounded-xl border space-y-3"
-                    >
-                      <h2 className="font-bold text-lg text-[#0b1f3a] flex items-center gap-2">
-                        <Plus className="w-5 h-5" />
-                        Create / Update Shipment
-                      </h2>
-                      <input
-                        required
-                        value={newTracking}
-                        onChange={(e) => setNewTracking(e.target.value)}
-                        placeholder="Tracking # (e.g. GFL-2026-001)"
-                        className="w-full border rounded-lg px-3 py-2 text-sm"
+                    <div className="space-y-3">
+                      {saveMessage && (
+                        <div className="p-3 rounded-xl bg-emerald-50 text-emerald-800 text-sm border border-emerald-200">
+                          {saveMessage}
+                        </div>
+                      )}
+                      {editingShipment && (
+                        <button
+                          type="button"
+                          onClick={() => setEditingShipment(null)}
+                          className="text-xs font-semibold text-[#0b1f3a] underline"
+                        >
+                          Cancel edit &amp; create new shipment
+                        </button>
+                      )}
+                      <ShipmentForm
+                        key={editingShipment?.trackingNumber || editingShipment?.id || 'new'}
+                        initialValue={editingShipment}
+                        saving={savingShipment}
+                        onSave={(formData) => handleSaveShipment(formData, editingShipment)}
                       />
-                      <input
-                        type="email"
-                        value={customerEmail}
-                        onChange={(e) => setCustomerEmail(e.target.value)}
-                        placeholder="Customer Email (for Sign In alerts)"
-                        className="w-full border rounded-lg px-3 py-2 text-sm"
-                      />
-                      <select
-                        value={mode}
-                        onChange={(e) => setMode(e.target.value)}
-                        className="w-full border rounded-lg px-3 py-2 text-sm bg-white"
-                      >
-                        <option>Air Freight</option>
-                        <option>Ocean Freight</option>
-                        <option>Land Freight</option>
-                        <option>Customs Clearance</option>
-                        <option>Warehousing</option>
-                      </select>
-                      <input
-                        value={senderName}
-                        onChange={(e) => setSenderName(e.target.value)}
-                        placeholder="Sender Name"
-                        className="w-full border rounded-lg px-3 py-2 text-sm"
-                      />
-                      <input
-                        value={receiverName}
-                        onChange={(e) => setReceiverName(e.target.value)}
-                        placeholder="Receiver Name"
-                        className="w-full border rounded-lg px-3 py-2 text-sm"
-                      />
-                      <input
-                        value={origin}
-                        onChange={(e) => setOrigin(e.target.value)}
-                        placeholder="Origin"
-                        className="w-full border rounded-lg px-3 py-2 text-sm"
-                      />
-                      <input
-                        value={destination}
-                        onChange={(e) => setDestination(e.target.value)}
-                        placeholder="Destination"
-                        className="w-full border rounded-lg px-3 py-2 text-sm"
-                      />
-                      <input
-                        value={currentLocation}
-                        onChange={(e) => setCurrentLocation(e.target.value)}
-                        placeholder="Current Location Label (e.g. Newark Hub)"
-                        className="w-full border rounded-lg px-3 py-2 text-sm"
-                      />
-                      <div className="grid grid-cols-2 gap-2">
-                        <input
-                          value={lat}
-                          onChange={(e) => setLat(e.target.value)}
-                          placeholder="Latitude (e.g. 40.71)"
-                          className="w-full border rounded-lg px-3 py-2 text-sm"
-                        />
-                        <input
-                          value={lng}
-                          onChange={(e) => setLng(e.target.value)}
-                          placeholder="Longitude (e.g. -74.00)"
-                          className="w-full border rounded-lg px-3 py-2 text-sm"
-                        />
-                      </div>
-                      <select
-                        value={stageIndex}
-                        onChange={(e) => setStageIndex(e.target.value)}
-                        className="w-full border rounded-lg px-3 py-2 text-sm bg-white"
-                      >
-                        {SHIPMENT_STAGES.map((label, idx) => (
-                          <option key={label} value={idx}>
-                            {idx + 1}. {label}
-                          </option>
-                        ))}
-                      </select>
-                      <button
-                        type="submit"
-                        className="w-full py-2.5 rounded-lg bg-amber-400 text-[#0b1f3a] font-bold text-sm"
-                      >
-                        Save Shipment
-                      </button>
-                    </form>
+                    </div>
 
                     <div className="lg:col-span-2 bg-white p-5 rounded-xl border space-y-3">
                       <h2 className="font-bold text-lg text-[#0b1f3a]">Active Shipments</h2>
@@ -1316,12 +1306,20 @@ export default function App() {
                                 </div>
                                 <div className="text-xs text-slate-600">
                                   {s.origin} → {s.destination} •{' '}
-                                  {SHIPMENT_STAGES[s.stageIndex ?? 0]}
-                                  {s.customerEmail ? ` • ${s.customerEmail}` : ''}
+                                  {s.status || SHIPMENT_STAGES[s.stageIndex ?? 0]}
+                                  {s.category ? ` • ${s.category}` : ''}
                                 </div>
                               </div>
                               <div className="flex items-center gap-2">
                                 <button
+                                  type="button"
+                                  onClick={() => setEditingShipment(s)}
+                                  className="px-3 py-1.5 text-xs rounded border font-medium"
+                                >
+                                  Edit
+                                </button>
+                                <button
+                                  type="button"
                                   onClick={() => {
                                     setSelectedShipment(s);
                                     navigate('#/');
@@ -1331,6 +1329,7 @@ export default function App() {
                                   View / Map
                                 </button>
                                 <button
+                                  type="button"
                                   onClick={() => handleDeleteShipment(s.id)}
                                   className="p-1.5 text-red-600 hover:bg-red-50 rounded"
                                   aria-label="Delete shipment"
@@ -1368,6 +1367,7 @@ export default function App() {
                               {q.notes && <p className="text-slate-700">{q.notes}</p>}
                             </div>
                             <button
+                              type="button"
                               onClick={() => handleDeleteQuote(q.id)}
                               className="p-1.5 text-red-600 hover:bg-red-50 rounded"
                               aria-label="Delete quote"
