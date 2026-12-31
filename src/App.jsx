@@ -244,8 +244,8 @@ function normalizeEmail(value = '') {
   return String(value).trim().toLowerCase();
 }
 
-function formatTimestamp(val, fallback = '') {
-  if (!val) return fallback;
+function toDateValue(val) {
+  if (!val) return null;
   try {
     const date =
       typeof val?.toDate === 'function'
@@ -253,11 +253,16 @@ function formatTimestamp(val, fallback = '') {
         : typeof val?.seconds === 'number'
         ? new Date(val.seconds * 1000)
         : new Date(val);
-    if (Number.isNaN(date.getTime())) return String(val);
-    return date.toLocaleString();
+    return Number.isNaN(date.getTime()) ? null : date;
   } catch {
-    return String(val);
+    return null;
   }
+}
+
+function formatTimestamp(val, fallback = '') {
+  if (!val) return fallback;
+  const date = toDateValue(val);
+  return date ? date.toLocaleString() : String(val);
 }
 
 function mapStageIndexFromStatus(status = '') {
@@ -326,7 +331,6 @@ function downloadShipmentReceiptPdf({ shipment, history = [], siteSettings = {} 
     }
   };
 
-  // Header banner
   pdf.setFillColor(...navy);
   pdf.rect(0, 0, pageWidth, 96, 'F');
   pdf.setFillColor(...amber);
@@ -354,7 +358,6 @@ function downloadShipmentReceiptPdf({ shipment, history = [], siteSettings = {} 
     76
   );
 
-  // Tracking badge
   pdf.setFont('helvetica', 'bold');
   pdf.setFontSize(8.5);
   pdf.setTextColor(253, 230, 138);
@@ -422,7 +425,6 @@ function downloadShipmentReceiptPdf({ shipment, history = [], siteSettings = {} 
     ['Destination', safePdfText(shipment.destination || shipment.destinationCity)],
   ]);
 
-  // Sender & Receiver cards
   drawSectionTitle('Sender & Receiver Information');
   ensureSpace(128);
   const cardGap = 14;
@@ -497,7 +499,6 @@ function downloadShipmentReceiptPdf({ shipment, history = [], siteSettings = {} 
   });
   y += cardH + 18;
 
-  // Parcel & Billing
   drawSectionTitle('Parcel & Billing Details');
   drawKeyValueGrid([
     ['Weight', safePdfText(shipment.cargo?.weight || shipment.weight, 'N/A')],
@@ -517,7 +518,6 @@ function downloadShipmentReceiptPdf({ shipment, history = [], siteSettings = {} 
     ['Notes', safePdfText(general.statusNote || shipment.statusNote)],
   ]);
 
-  // Pet / Animal info (if present)
   const petEntries = [
     ['Pet Name', pet.petName],
     ['Species', pet.species],
@@ -537,7 +537,6 @@ function downloadShipmentReceiptPdf({ shipment, history = [], siteSettings = {} 
     drawKeyValueGrid(petEntries);
   }
 
-  // History
   if (history.length > 0) {
     drawSectionTitle('Shipment History');
     history.forEach((h) => {
@@ -572,7 +571,6 @@ function downloadShipmentReceiptPdf({ shipment, history = [], siteSettings = {} 
     });
   }
 
-  // Footer across pages
   const totalPages = pdf.getNumberOfPages();
   for (let p = 1; p <= totalPages; p += 1) {
     pdf.setPage(p);
@@ -607,7 +605,10 @@ function ScrollReveal({ children, className = '', delay = 0, direction = 'up' })
 
     const observer = new IntersectionObserver(
       ([entry]) => {
-        setVisible(entry.isIntersecting);
+        if (entry.isIntersecting) {
+          setVisible(true);
+          observer.disconnect();
+        }
       },
       { threshold: 0.12 }
     );
@@ -809,9 +810,11 @@ function ShipmentTrackerView({ shipment, siteSettings }) {
       (snap) => {
         const rows = snap.docs
           .map((d) => ({ id: d.id, ...d.data() }))
-          .sort((a, b) =>
-            String(b.timestamp || '').localeCompare(String(a.timestamp || ''))
-          );
+          .sort((a, b) => {
+            const ta = toDateValue(a.timestamp)?.getTime() ?? 0;
+            const tb = toDateValue(b.timestamp)?.getTime() ?? 0;
+            return tb - ta;
+          });
         setHistory(rows);
       },
       () => {}
@@ -861,7 +864,6 @@ function ShipmentTrackerView({ shipment, siteSettings }) {
 
   return (
     <div className="space-y-5 max-w-2xl mx-auto">
-      {/* Sender Information */}
       <div className="bg-white rounded-2xl border p-5 shadow-sm space-y-2.5">
         <div className="flex items-center gap-2 text-[#0b1f3a] font-bold text-lg">
           <User className="w-5 h-5 text-amber-500" />
@@ -909,7 +911,6 @@ function ShipmentTrackerView({ shipment, siteSettings }) {
         </div>
       </div>
 
-      {/* Receiver Information */}
       <div className="bg-white rounded-2xl border p-5 shadow-sm space-y-2.5">
         <div className="flex items-center gap-2 text-[#0b1f3a] font-bold text-lg">
           <User className="w-5 h-5 text-amber-500" />
@@ -957,7 +958,6 @@ function ShipmentTrackerView({ shipment, siteSettings }) {
         </div>
       </div>
 
-      {/* Pet / Animal Information */}
       {petRows.length > 0 && (
         <div className="bg-white rounded-2xl border p-5 shadow-sm space-y-3">
           <div className="flex items-center gap-2 text-[#0b1f3a] font-bold text-lg">
@@ -978,7 +978,6 @@ function ShipmentTrackerView({ shipment, siteSettings }) {
         </div>
       )}
 
-      {/* Shipment Details */}
       <div className="bg-white rounded-2xl border p-5 shadow-sm space-y-2">
         <div className="flex items-center gap-2 text-[#0b1f3a] font-bold text-lg">
           <Package className="w-5 h-5 text-amber-500" />
@@ -998,7 +997,6 @@ function ShipmentTrackerView({ shipment, siteSettings }) {
         </div>
       </div>
 
-      {/* Status Information */}
       <div className="bg-white rounded-2xl border p-5 shadow-sm space-y-2">
         <div className="flex items-center gap-2 text-[#0b1f3a] font-bold text-lg">
           <Bell className="w-5 h-5 text-amber-500" />
@@ -1017,7 +1015,6 @@ function ShipmentTrackerView({ shipment, siteSettings }) {
         </div>
       </div>
 
-      {/* Shipment Progress */}
       <div className="bg-white rounded-2xl border p-5 shadow-sm space-y-4">
         <h3 className="font-bold text-lg text-[#0b1f3a]">Shipment Progress</h3>
         <div className="space-y-4">
@@ -1059,7 +1056,6 @@ function ShipmentTrackerView({ shipment, siteSettings }) {
         </div>
       </div>
 
-      {/* Shipment History */}
       <div className="bg-white rounded-2xl border p-5 shadow-sm space-y-4">
         <div className="flex items-center gap-2 text-[#0b1f3a] font-bold text-lg">
           <Clock className="w-5 h-5 text-amber-500" />
@@ -1097,10 +1093,8 @@ function ShipmentTrackerView({ shipment, siteSettings }) {
         )}
       </div>
 
-      {/* Complete Shipment Route */}
       <ShipmentRouteCard shipment={shipment} />
 
-      {/* Parcel Information */}
       <div className="bg-white rounded-2xl border shadow-sm overflow-hidden">
         <div className="px-5 py-4 border-b flex items-center justify-between">
           <div className="flex items-center gap-2 text-[#0b1f3a] font-bold text-lg">
@@ -1204,7 +1198,6 @@ export default function App() {
   const [openFaq, setOpenFaq] = useState(0);
   const [testimonialIdx, setTestimonialIdx] = useState(0);
 
-  // Quote form state
   const [quoteForm, setQuoteForm] = useState({
     name: '',
     email: '',
@@ -1215,7 +1208,6 @@ export default function App() {
   });
   const [quoteStatus, setQuoteStatus] = useState('');
 
-  // Shared Auth form state
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [isSignUp, setIsSignUp] = useState(false);
@@ -1223,7 +1215,6 @@ export default function App() {
   const [authNotice, setAuthNotice] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  // Admin tabs & edit state
   const [adminTab, setAdminTab] = useState('shipments');
   const [editingShipment, setEditingShipment] = useState(null);
   const [savingShipment, setSavingShipment] = useState(false);
@@ -1402,8 +1393,11 @@ export default function App() {
   const handleSignOut = async () => {
     setAccountMenuOpen(false);
     setMobileMenuOpen(false);
-    await signOut(auth);
-    navigate('#/');
+    try {
+      await signOut(auth);
+    } finally {
+      navigate('#/');
+    }
   };
 
   const scrollToTracker = useCallback(() => {
@@ -1426,7 +1420,7 @@ export default function App() {
     const cleaned = normalizeTrackingId(trackingCode);
     if (!cleaned) return;
     const found = shipments.find(
-      (s) => (s.trackingNumber || s.id).toUpperCase() === cleaned
+      (s) => normalizeTrackingId(s.trackingNumber || s.id) === cleaned
     );
     if (!found) {
       setSelectedShipment({ notFound: true, trackingNumber: cleaned });
@@ -1850,24 +1844,39 @@ export default function App() {
 
   const handleDeleteShipment = async (id) => {
     const trackingId = normalizeTrackingId(id);
-    await deleteDoc(doc(db, 'shipments', id));
-    if (trackingId) {
-      try {
-        await deleteDoc(doc(db, 'shipmentsPrivate', trackingId));
-      } catch {
-        // Ignore if private doc does not exist
+    try {
+      await deleteDoc(doc(db, 'shipments', id));
+      if (trackingId) {
+        try {
+          await deleteDoc(doc(db, 'shipmentsPrivate', trackingId));
+        } catch {
+          // Ignore if private doc does not exist
+        }
       }
+      setSaveMessage(`Deleted ${trackingId || id}.`);
+    } catch (err) {
+      setSaveMessage(err?.message || 'Failed to delete shipment.');
     }
   };
 
   const handleDeleteQuote = async (id) => {
-    await deleteDoc(doc(db, 'quoteRequests', id));
+    try {
+      await deleteDoc(doc(db, 'quoteRequests', id));
+    } catch (err) {
+      setAuthError(err?.message || 'Failed to delete quote request.');
+    }
   };
 
   const handleSaveSettings = async (e) => {
     e.preventDefault();
-    await setDoc(doc(db, 'siteSettings', 'main'), siteSettings, { merge: true });
-    setAuthNotice('Site settings saved to Firestore.');
+    setAuthError('');
+    setAuthNotice('');
+    try {
+      await setDoc(doc(db, 'siteSettings', 'main'), siteSettings, { merge: true });
+      setAuthNotice('Site settings saved to Firestore.');
+    } catch (err) {
+      setAuthError(err?.message || 'Failed to save site settings.');
+    }
   };
 
   const activeTestimonial = TESTIMONIALS[testimonialIdx];
@@ -2054,7 +2063,6 @@ export default function App() {
       <main className="flex-1">
         {currentPage === 'about' && (
           <div className="space-y-16 pb-16">
-            {/* Hero Banner */}
             <section className="bg-[#0b1f3a] text-white py-16 px-4 border-b-4 border-amber-400">
               <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
                 <div className="lg:col-span-7 space-y-4">
@@ -2092,7 +2100,6 @@ export default function App() {
               </div>
             </section>
 
-            {/* Experience Metrics */}
             <section className="max-w-6xl mx-auto px-4">
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
                 {[
@@ -2115,7 +2122,6 @@ export default function App() {
               </div>
             </section>
 
-            {/* Story & Mission */}
             <section className="max-w-6xl mx-auto px-4 grid grid-cols-1 lg:grid-cols-2 gap-10 items-start">
               <ScrollReveal direction="left">
                 <div className="bg-white rounded-2xl border p-7 sm:p-8 shadow-sm space-y-4">
@@ -2163,7 +2169,6 @@ export default function App() {
               </ScrollReveal>
             </section>
 
-            {/* Core Values */}
             <section className="max-w-6xl mx-auto px-4 space-y-8">
               <ScrollReveal direction="up">
                 <SectionHeading
@@ -2205,7 +2210,6 @@ export default function App() {
               </div>
             </section>
 
-            {/* CTA */}
             <section className="max-w-6xl mx-auto px-4">
               <ScrollReveal direction="up">
                 <div className="bg-white rounded-2xl border-t-4 border-amber-400 p-8 shadow-sm flex flex-wrap items-center justify-between gap-6">
@@ -2241,7 +2245,6 @@ export default function App() {
 
         {currentPage === 'home' && (
           <>
-            {/* Hero */}
             <section className="bg-[#0b1f3a] text-white pt-12 pb-16 px-4">
               <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
                 <div
@@ -2321,7 +2324,6 @@ export default function App() {
               </div>
             </section>
 
-            {/* Tracking Result */}
             <div id="tracking-result" className="max-w-6xl mx-auto px-4 py-8">
               {selectedShipment?.notFound && (
                 <ScrollReveal direction="up">
@@ -2342,7 +2344,6 @@ export default function App() {
               )}
             </div>
 
-            {/* Editorial Highlights */}
             <section className="max-w-6xl mx-auto px-4 py-12 print:hidden">
               <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
                 {EDITORIAL_HIGHLIGHTS.map((item, idx) => (
@@ -2363,7 +2364,6 @@ export default function App() {
               </div>
             </section>
 
-            {/* About Us */}
             <section id="about" className="bg-white border-y py-16 px-4 print:hidden">
               <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-2 gap-10 items-center">
                 <ScrollReveal direction="left">
@@ -2403,7 +2403,6 @@ export default function App() {
               </div>
             </section>
 
-            {/* Our Services (Photo-backed Grid) */}
             <section className="max-w-6xl mx-auto px-4 py-16 space-y-10 print:hidden">
               <ScrollReveal direction="up">
                 <SectionHeading
@@ -2442,7 +2441,6 @@ export default function App() {
               </div>
             </section>
 
-            {/* Full-Bleed Track Your Package Banner */}
             <section
               className="relative bg-[#071528] text-white py-20 px-4 print:hidden"
               style={{
@@ -2469,7 +2467,6 @@ export default function App() {
               </ScrollReveal>
             </section>
 
-            {/* Global Network & Visibility */}
             <section className="max-w-6xl mx-auto px-4 py-16 grid grid-cols-1 lg:grid-cols-2 gap-10 items-center print:hidden">
               <ScrollReveal direction="left">
                 <div className="space-y-4">
@@ -2500,7 +2497,6 @@ export default function App() {
               </ScrollReveal>
             </section>
 
-            {/* Testimonial Carousel */}
             <section
               className="relative bg-[#071528] text-white py-20 px-4 print:hidden"
               style={{
@@ -2543,7 +2539,6 @@ export default function App() {
               </div>
             </section>
 
-            {/* Home FAQ Preview */}
             <section className="max-w-3xl mx-auto px-4 py-16 space-y-8 print:hidden">
               <ScrollReveal direction="up">
                 <SectionHeading title="Frequently Asked Questions" />
@@ -3066,6 +3061,12 @@ export default function App() {
                   </button>
                 </div>
 
+                {authError && (
+                  <div className="p-3 rounded-xl bg-red-50 text-red-700 text-sm border border-red-200">
+                    {authError}
+                  </div>
+                )}
+
                 {adminTab === 'shipments' && (
                   <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                     <div className="space-y-3">
@@ -3260,13 +3261,15 @@ export default function App() {
             </p>
             <div className="flex items-center gap-2 pt-1">
               {['X', 'f', 'ig', 'in'].map((label) => (
-                <a
+                <button
                   key={label}
-                  href="#/quote"
+                  type="button"
+                  onClick={() => navigate('#/quote')}
+                  aria-label={`Request a quote (${label})`}
                   className="w-8 h-8 rounded-full bg-amber-400 text-[#0b1f3a] text-xs font-extrabold flex items-center justify-center hover:bg-amber-300 transition"
                 >
                   {label}
-                </a>
+                </button>
               ))}
             </div>
           </div>
