@@ -1069,28 +1069,28 @@ export default function App() {
       if (privSnap.exists()) {
         const priv = privSnap.data();
         merged = {
-          ...merged,
+          ...found,
           ...priv,
-          general: { ...(merged.general || {}), ...(priv.general || {}) },
+          general: { ...(found.general || {}), ...(priv.general || {}) },
           parties: {
             sender: {
-              ...(merged.parties?.sender || {}),
+              ...(found.parties?.sender || {}),
               ...(priv.parties?.sender || {}),
             },
             receiver: {
-              ...(merged.parties?.receiver || {}),
+              ...(found.parties?.receiver || {}),
               ...(priv.parties?.receiver || {}),
             },
           },
-          cargo: { ...(merged.cargo || {}), ...(priv.cargo || {}) },
+          cargo: { ...(found.cargo || {}), ...(priv.cargo || {}) },
           categoryDetails: {
-            ...(merged.categoryDetails || {}),
+            ...(found.categoryDetails || {}),
             ...(priv.categoryDetails || {}),
           },
         };
       }
-    } catch {
-      // Public tracking view still works if private doc is restricted by rules
+    } catch (err) {
+      console.warn('Private shipment read skipped:', err?.code || err?.message);
     }
 
     setSelectedShipment(merged);
@@ -1358,6 +1358,11 @@ export default function App() {
         },
       };
 
+      const mergedCategoryDetails = {
+        ...(publicPayload.categoryDetails || {}),
+        ...(formData.categoryDetails || {}),
+      };
+
       await setDoc(
         doc(db, 'shipments', trackingId),
         {
@@ -1368,6 +1373,18 @@ export default function App() {
           mode: publicPayload.shippingMethod || publicPayload.category,
           stageIndex,
           stageLabel: SHIPMENT_STAGES[stageIndex] || publicPayload.status,
+          parties: mergedParties,
+          categoryDetails: mergedCategoryDetails,
+          senderName: formData.senderName || '',
+          senderCompany: formData.senderCompany || '',
+          senderEmail: formData.senderEmail || '',
+          senderPhone: formData.senderPhone || '',
+          pickupAddress: formData.pickupAddress || formData.senderAddress || '',
+          receiverName: formData.receiverName || '',
+          receiverCompany: formData.receiverCompany || '',
+          receiverEmail: formData.receiverEmail || '',
+          receiverPhone: formData.receiverPhone || '',
+          deliveryAddress: formData.deliveryAddress || formData.receiverAddress || '',
           lat: mergedGeneral.lat,
           lng: mergedGeneral.lng,
           originLat: mergedGeneral.originLat,
@@ -1413,10 +1430,7 @@ export default function App() {
           receiverPostalCode: formData.receiverPostalCode || '',
           pickupAddress: formData.pickupAddress || '',
           deliveryAddress: formData.deliveryAddress || '',
-          categoryDetails: {
-            ...(privatePayload?.categoryDetails || {}),
-            ...(formData.categoryDetails || {}),
-          },
+          categoryDetails: mergedCategoryDetails,
           totalCost: formData.totalCost ?? '',
           amountPaid: formData.amountPaid ?? '',
           paymentStatus: formData.paymentStatus || 'Unpaid',
