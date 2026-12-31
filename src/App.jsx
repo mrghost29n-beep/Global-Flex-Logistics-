@@ -264,6 +264,19 @@ function getProgressIndex(status = '') {
   return 0;
 }
 
+function formatPartyLocation(party = {}, fallback = {}) {
+  const cityState = [party.city || fallback.city, party.state || fallback.state]
+    .filter(Boolean)
+    .join(', ');
+  const countryZip = [
+    party.country || fallback.country,
+    party.postalCode || fallback.postalCode,
+  ]
+    .filter(Boolean)
+    .join(' ');
+  return [cityState, countryZip].filter(Boolean).join(' • ');
+}
+
 function ScrollReveal({ children, className = '', delay = 0, direction = 'up' }) {
   const [visible, setVisible] = useState(false);
   const ref = useRef(null);
@@ -496,6 +509,35 @@ function ShipmentTrackerView({ shipment }) {
   const sender = shipment.parties?.sender || {};
   const receiver = shipment.parties?.receiver || {};
   const general = shipment.general || {};
+  const pet = shipment.categoryDetails || {};
+
+  const senderLocation = formatPartyLocation(sender, {
+    city: shipment.senderCity,
+    state: shipment.senderState,
+    country: shipment.senderCountry,
+    postalCode: shipment.senderPostalCode,
+  });
+
+  const receiverLocation = formatPartyLocation(receiver, {
+    city: shipment.receiverCity,
+    state: shipment.receiverState,
+    country: shipment.receiverCountry,
+    postalCode: shipment.receiverPostalCode,
+  });
+
+  const petRows = [
+    ['Pet Name', pet.petName],
+    ['Species', pet.species],
+    ['Breed', pet.breed],
+    ['Gender', pet.gender],
+    ['Age / DOB', pet.ageOrDob],
+    ['Color', pet.color],
+    ['Microchip #', pet.microchip],
+    ['Crate Info', pet.crateInfo],
+    ['Emergency Contact', pet.emergencyContact],
+    ['Permits', pet.permits],
+    ['Feeding & Care Notes', pet.feedingNotes],
+  ].filter(([, val]) => Boolean(val));
 
   return (
     <div className="space-y-5 max-w-2xl mx-auto">
@@ -512,6 +554,11 @@ function ShipmentTrackerView({ shipment }) {
               shipment.senderDisplayName ||
               '—'}
           </div>
+          {(sender.company || shipment.senderCompany) && (
+            <div className="text-xs font-medium text-slate-500">
+              Company: {sender.company || shipment.senderCompany}
+            </div>
+          )}
           {(sender.email || shipment.senderEmail) && (
             <div className="flex items-center gap-2 text-slate-600">
               <Mail className="w-4 h-4 text-slate-400" />
@@ -524,11 +571,16 @@ function ShipmentTrackerView({ shipment }) {
               <span>{sender.phone || shipment.senderPhone}</span>
             </div>
           )}
-          {(sender.address || shipment.pickupAddress) && (
+          {(sender.address || shipment.pickupAddress || shipment.senderAddress) && (
             <div className="flex items-start gap-2 text-slate-600">
               <MapPin className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
-              <span>{sender.address || shipment.pickupAddress}</span>
+              <span>
+                {sender.address || shipment.pickupAddress || shipment.senderAddress}
+              </span>
             </div>
+          )}
+          {senderLocation && (
+            <div className="text-xs text-slate-500 pl-6">{senderLocation}</div>
           )}
           <div className="flex items-center gap-2 text-slate-600">
             <Warehouse className="w-4 h-4 text-slate-400" />
@@ -550,11 +602,25 @@ function ShipmentTrackerView({ shipment }) {
               shipment.receiverDisplayName ||
               '—'}
           </div>
-          {(receiver.address || shipment.deliveryAddress) && (
+          {(receiver.company || shipment.receiverCompany) && (
+            <div className="text-xs font-medium text-slate-500">
+              Company: {receiver.company || shipment.receiverCompany}
+            </div>
+          )}
+          {(receiver.address ||
+            shipment.deliveryAddress ||
+            shipment.receiverAddress) && (
             <div className="flex items-start gap-2 text-slate-600">
               <MapPin className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
-              <span>{receiver.address || shipment.deliveryAddress}</span>
+              <span>
+                {receiver.address ||
+                  shipment.deliveryAddress ||
+                  shipment.receiverAddress}
+              </span>
             </div>
+          )}
+          {receiverLocation && (
+            <div className="text-xs text-slate-500 pl-6">{receiverLocation}</div>
           )}
           {(receiver.phone || shipment.receiverPhone) && (
             <div className="flex items-center gap-2 text-slate-600">
@@ -570,6 +636,27 @@ function ShipmentTrackerView({ shipment }) {
           )}
         </div>
       </div>
+
+      {/* Pet / Animal Information */}
+      {petRows.length > 0 && (
+        <div className="bg-white rounded-2xl border p-5 shadow-sm space-y-3">
+          <div className="flex items-center gap-2 text-[#0b1f3a] font-bold text-lg">
+            <ShieldCheck className="w-5 h-5 text-amber-500" />
+            Pet / Animal Information
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-sm">
+            {petRows.map(([label, val]) => (
+              <div
+                key={label}
+                className="bg-slate-50 rounded-xl p-3 border border-slate-100"
+              >
+                <div className="text-xs font-semibold text-slate-500">{label}</div>
+                <div className="font-medium text-[#0b1f3a] mt-0.5">{val}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Shipment Details */}
       <div className="bg-white rounded-2xl border p-5 shadow-sm space-y-2">
@@ -996,6 +1083,10 @@ export default function App() {
             },
           },
           cargo: { ...(merged.cargo || {}), ...(priv.cargo || {}) },
+          categoryDetails: {
+            ...(merged.categoryDetails || {}),
+            ...(priv.categoryDetails || {}),
+          },
         };
       }
     } catch {
@@ -1107,6 +1198,8 @@ export default function App() {
           const addresses = priv.addresses || {};
           const financials = priv.financials || {};
           const notes = priv.notes || {};
+          const sender = parties.sender || {};
+          const receiver = parties.receiver || {};
 
           merged = {
             ...merged,
@@ -1116,19 +1209,39 @@ export default function App() {
             customerEmail: normalizeEmail(
               priv.customerEmail ?? general.customerEmail ?? merged.customerEmail ?? ''
             ),
-            senderName: priv.senderName ?? parties.sender?.name ?? merged.senderName ?? '',
-            senderEmail: priv.senderEmail ?? parties.sender?.email ?? merged.senderEmail ?? '',
-            senderPhone: priv.senderPhone ?? parties.sender?.phone ?? merged.senderPhone ?? '',
+            senderName: priv.senderName ?? sender.name ?? merged.senderName ?? '',
+            senderCompany: priv.senderCompany ?? sender.company ?? merged.senderCompany ?? '',
+            senderEmail: priv.senderEmail ?? sender.email ?? merged.senderEmail ?? '',
+            senderPhone: priv.senderPhone ?? sender.phone ?? merged.senderPhone ?? '',
+            senderCountry: priv.senderCountry ?? sender.country ?? merged.senderCountry ?? '',
+            senderState: priv.senderState ?? sender.state ?? merged.senderState ?? '',
+            senderCity: priv.senderCity ?? sender.city ?? merged.senderCity ?? '',
+            senderPostalCode:
+              priv.senderPostalCode ?? sender.postalCode ?? merged.senderPostalCode ?? '',
             receiverName:
-              priv.receiverName ?? parties.receiver?.name ?? merged.receiverName ?? '',
+              priv.receiverName ?? receiver.name ?? merged.receiverName ?? '',
+            receiverCompany:
+              priv.receiverCompany ?? receiver.company ?? merged.receiverCompany ?? '',
             receiverEmail:
-              priv.receiverEmail ?? parties.receiver?.email ?? merged.receiverEmail ?? '',
+              priv.receiverEmail ?? receiver.email ?? merged.receiverEmail ?? '',
             receiverPhone:
-              priv.receiverPhone ?? parties.receiver?.phone ?? merged.receiverPhone ?? '',
+              priv.receiverPhone ?? receiver.phone ?? merged.receiverPhone ?? '',
+            receiverCountry:
+              priv.receiverCountry ?? receiver.country ?? merged.receiverCountry ?? '',
+            receiverState:
+              priv.receiverState ?? receiver.state ?? merged.receiverState ?? '',
+            receiverCity:
+              priv.receiverCity ?? receiver.city ?? merged.receiverCity ?? '',
+            receiverPostalCode:
+              priv.receiverPostalCode ?? receiver.postalCode ?? merged.receiverPostalCode ?? '',
             pickupAddress:
-              priv.pickupAddress ?? addresses.pickup ?? merged.pickupAddress ?? '',
+              priv.pickupAddress ?? addresses.pickup ?? sender.address ?? merged.pickupAddress ?? '',
             deliveryAddress:
-              priv.deliveryAddress ?? addresses.delivery ?? merged.deliveryAddress ?? '',
+              priv.deliveryAddress ??
+              addresses.delivery ??
+              receiver.address ??
+              merged.deliveryAddress ??
+              '',
             shippedDate: general.shippedDate ?? merged.shippedDate ?? '',
             pickupDate: general.pickupDate ?? merged.pickupDate ?? '',
             estimatedDeliveryDate:
@@ -1222,15 +1335,25 @@ export default function App() {
         sender: {
           ...(privatePayload?.parties?.sender || {}),
           name: formData.senderName || '',
+          company: formData.senderCompany || '',
           email: formData.senderEmail || '',
           phone: formData.senderPhone || '',
+          country: formData.senderCountry || '',
+          state: formData.senderState || '',
+          city: formData.senderCity || '',
+          postalCode: formData.senderPostalCode || '',
           address: formData.senderAddress || formData.pickupAddress || '',
         },
         receiver: {
           ...(privatePayload?.parties?.receiver || {}),
           name: formData.receiverName || '',
+          company: formData.receiverCompany || '',
           email: formData.receiverEmail || '',
           phone: formData.receiverPhone || '',
+          country: formData.receiverCountry || '',
+          state: formData.receiverState || '',
+          city: formData.receiverCity || '',
+          postalCode: formData.receiverPostalCode || '',
           address: formData.receiverAddress || formData.deliveryAddress || '',
         },
       };
@@ -1273,11 +1396,21 @@ export default function App() {
           trackingNumber: trackingId,
           customerEmail: normalizedCustomerEmail,
           senderName: formData.senderName || '',
+          senderCompany: formData.senderCompany || '',
           senderEmail: formData.senderEmail || '',
           senderPhone: formData.senderPhone || '',
+          senderCountry: formData.senderCountry || '',
+          senderState: formData.senderState || '',
+          senderCity: formData.senderCity || '',
+          senderPostalCode: formData.senderPostalCode || '',
           receiverName: formData.receiverName || '',
+          receiverCompany: formData.receiverCompany || '',
           receiverEmail: formData.receiverEmail || '',
           receiverPhone: formData.receiverPhone || '',
+          receiverCountry: formData.receiverCountry || '',
+          receiverState: formData.receiverState || '',
+          receiverCity: formData.receiverCity || '',
+          receiverPostalCode: formData.receiverPostalCode || '',
           pickupAddress: formData.pickupAddress || '',
           deliveryAddress: formData.deliveryAddress || '',
           categoryDetails: {
