@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { initializeApp, getApps, getApp } from 'firebase/app';
 import {
   getAuth,
@@ -157,6 +157,10 @@ const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
 
+function normalizeEmail(value = '') {
+  return String(value).trim().toLowerCase();
+}
+
 function mapStageIndexFromStatus(status = '') {
   const normalized = status.toLowerCase();
   if (normalized.includes('delivered')) return 7;
@@ -218,7 +222,11 @@ export default function App() {
   const [siteSettings, setSiteSettings] = useState(INITIAL_SITE_SETTINGS);
   const [shipments, setShipments] = useState([]);
   const [myShipments, setMyShipments] = useState([]);
+  const [myShipmentsError, setMyShipmentsError] = useState('');
+  const [liveAlert, setLiveAlert] = useState('');
   const [quotes, setQuotes] = useState([]);
+
+  const prevShipmentsRef = useRef(new Map());
 
   const [trackingCode, setTrackingCode] = useState('');
   const [selectedShipment, setSelectedShipment] = useState(null);
@@ -243,7 +251,7 @@ export default function App() {
   const [authNotice, setAuthNotice] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  // Admin tabs & SMS form state
+  // Admin tabs & edit state
   const [adminTab, setAdminTab] = useState('shipments');
   const [editingShipment, setEditingShipment] = useState(null);
   const [savingShipment, setSavingShipment] = useState(false);
@@ -251,7 +259,7 @@ export default function App() {
 
   const isAdmin = useMemo(() => {
     if (!user?.email) return false;
-    return ADMIN_EMAILS.includes(user.email.trim().toLowerCase());
+    return ADMIN_EMAILS.includes(normalizeEmail(user.email));
   }, [user]);
 
   useEffect(() => {
@@ -297,23 +305,56 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    prevShipmentsRef.current = new Map();
+    setLiveAlert('');
+    setMyShipmentsError('');
+
     if (!user?.email) {
       setMyShipments([]);
       return;
     }
+
+    const normalizedEmail = normalizeEmail(user.email);
     const q = query(
       collection(db, 'shipments'),
-      where('customerEmail', '==', user.email.trim().toLowerCase())
+      where('customerEmail', '==', normalizedEmail)
     );
+
     const unsub = onSnapshot(
       q,
       (snap) => {
+        setMyShipmentsError('');
         setMyShipments(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
       },
-      () => {}
+      (err) => {
+        setMyShipmentsError(err?.message || 'Unable to load your shipments.');
+      }
     );
+
     return () => unsub();
   }, [user]);
+
+  useEffect(() => {
+    const prevMap = prevShipmentsRef.current;
+    const nextMap = new Map();
+
+    for (const s of myShipments) {
+      const key = s.id || s.trackingNumber;
+      const signature = `${s.status || ''}|${s.currentLocation || ''}|${s.stageIndex ?? 0}`;
+      nextMap.set(key, signature);
+
+      if (prevMap.has(key) && prevMap.get(key) !== signature) {
+        const statusLabel = s.status || SHIPMENT_STAGES[s.stageIndex ?? 0] || 'Updated';
+        setLiveAlert(
+          `Update for ${s.trackingNumber || key}: ${statusLabel}${
+            s.currentLocation ? ` at ${s.currentLocation}` : ''
+          }.`
+        );
+      }
+    }
+
+    prevShipmentsRef.current = nextMap;
+  }, [myShipments]);
 
   useEffect(() => {
     if (!isAdmin) {
@@ -356,6 +397,7 @@ export default function App() {
     try {
       await addDoc(collection(db, 'quoteRequests'), {
         ...quoteForm,
+        email: normalizeEmail(quoteForm.email),
         createdAt: serverTimestamp(),
       });
       setQuoteStatus('Quote request received. Our dispatch team will follow up shortly.');
@@ -378,7 +420,7 @@ export default function App() {
     e.preventDefault();
     setAuthError('');
     setAuthNotice('');
-    const normalizedEmail = email.trim().toLowerCase();
+    const normalizedEmail = normalizeEmail(email);
     setSubmitting(true);
     try {
       if (isSignUp) {
@@ -399,7 +441,7 @@ export default function App() {
     e.preventDefault();
     setAuthError('');
     setAuthNotice('');
-    const normalizedEmail = email.trim().toLowerCase();
+    const normalizedEmail = normalizeEmail(email);
 
     if (!ADMIN_EMAILS.includes(normalizedEmail)) {
       setAuthError('This email is not authorized for the Admin Portal.');
@@ -420,7 +462,7 @@ export default function App() {
   const handleResetPassword = async (fallbackEmail = '') => {
     setAuthError('');
     setAuthNotice('');
-    const targetEmail = (email.trim() || fallbackEmail).toLowerCase();
+    const targetEmail = normalizeEmail(email || fallbackEmail);
     if (!targetEmail) {
       setAuthError('Enter your email address first.');
       return;
@@ -456,8 +498,9 @@ export default function App() {
             ...priv,
             ...general,
             trackingNumber: trackingId,
-            customerEmail:
-              priv.customerEmail ?? general.customerEmail ?? merged.customerEmail ?? '',
+            customerEmail: normalizeEmail(
+              priv.customerEmail ?? general.customerEmail ?? merged.customerEmail ?? ''
+            ),
             senderName: priv.senderName ?? parties.sender?.name ?? merged.senderName ?? '',
             receiverName:
               priv.receiverName ?? parties.receiver?.name ?? merged.receiverName ?? '',
@@ -505,13 +548,16 @@ export default function App() {
     setSaveMessage('');
 
     try {
+      const normalizedCustomerEmail = normalizeEmail(formData.customerEmail);
       const publicPayload = buildPublicShipmentPayload({
         ...formData,
         trackingNumber: trackingId,
+        customerEmail: normalizedCustomerEmail,
       });
       const privatePayload = buildPrivateShipmentPayload({
         ...formData,
         trackingNumber: trackingId,
+        customerEmail: normalizedCustomerEmail,
       });
 
       const stageIndex = mapStageIndexFromStatus(publicPayload.status);
@@ -530,6 +576,7 @@ export default function App() {
         doc(db, 'shipments', trackingId),
         {
           ...publicPayload,
+          customerEmail: normalizedCustomerEmail,
           origin: originLabel,
           destination: destinationLabel,
           mode: publicPayload.shippingMethod || publicPayload.category,
@@ -547,7 +594,7 @@ export default function App() {
         {
           ...privatePayload,
           trackingNumber: trackingId,
-          customerEmail: (formData.customerEmail || '').trim().toLowerCase(),
+          customerEmail: normalizedCustomerEmail,
           senderName: formData.senderName || '',
           receiverName: formData.receiverName || '',
           pickupAddress: formData.pickupAddress || '',
@@ -604,7 +651,15 @@ export default function App() {
   };
 
   const handleDeleteShipment = async (id) => {
+    const trackingId = normalizeTrackingId(id);
     await deleteDoc(doc(db, 'shipments', id));
+    if (trackingId) {
+      try {
+        await deleteDoc(doc(db, 'shipmentsPrivate', trackingId));
+      } catch {
+        // Ignore if private doc does not exist
+      }
+    }
   };
 
   const handleDeleteQuote = async (id) => {
@@ -977,6 +1032,28 @@ export default function App() {
                   </button>
                 </div>
 
+                {liveAlert && (
+                  <div className="flex items-center justify-between gap-3 bg-amber-50 border border-amber-300 text-amber-950 px-4 py-3 rounded-xl text-sm">
+                    <div className="flex items-center gap-2">
+                      <Bell className="w-4 h-4 text-amber-600 shrink-0" />
+                      <span>{liveAlert}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setLiveAlert('')}
+                      className="text-xs font-semibold underline shrink-0"
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+                )}
+
+                {myShipmentsError && (
+                  <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-xl text-sm">
+                    {myShipmentsError}
+                  </div>
+                )}
+
                 {myShipments.length === 0 ? (
                   <div className="bg-white rounded-2xl border p-8 text-center text-sm text-slate-600">
                     No shipments are currently linked to <strong>{user.email}</strong>. When
@@ -996,7 +1073,7 @@ export default function App() {
                             </p>
                           </div>
                           <span className="px-3 py-1 rounded-full bg-amber-100 text-amber-800 text-xs font-bold">
-                            {SHIPMENT_STAGES[s.stageIndex ?? 0]}
+                            {s.status || SHIPMENT_STAGES[s.stageIndex ?? 0]}
                           </span>
                         </div>
 
