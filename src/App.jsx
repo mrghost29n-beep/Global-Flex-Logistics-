@@ -137,7 +137,7 @@ const NAV_ITEMS = [
   { label: 'Sign In', hash: '#/portal' },
 ];
 
-const const firebaseConfig = {
+const firebaseConfig = {
   apiKey: "AIzaSyDfc1zKX7sB-1gJcYjFn-nhvxavXGOf7SI",
   authDomain: "global-flex-logistics.firebaseapp.com",
   projectId: "global-flex-logistics",
