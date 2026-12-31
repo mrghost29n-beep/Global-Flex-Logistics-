@@ -147,12 +147,22 @@ export default function ShipmentForm({ initialValue, onSave, saving }) {
       lat: init.lat ?? general.lat ?? "",
       lng: init.lng ?? general.lng ?? "",
       senderName: init.senderName ?? sender.name ?? "",
+      senderCompany: init.senderCompany ?? sender.company ?? "",
       senderEmail: init.senderEmail ?? sender.email ?? "",
       senderPhone: init.senderPhone ?? sender.phone ?? "",
+      senderCountry: init.senderCountry ?? sender.country ?? "",
+      senderState: init.senderState ?? sender.state ?? "",
+      senderCity: init.senderCity ?? sender.city ?? "",
+      senderPostalCode: init.senderPostalCode ?? sender.postalCode ?? "",
       senderAddress: init.senderAddress ?? sender.address ?? "",
       receiverName: init.receiverName ?? receiver.name ?? "",
+      receiverCompany: init.receiverCompany ?? receiver.company ?? "",
       receiverEmail: init.receiverEmail ?? receiver.email ?? "",
       receiverPhone: init.receiverPhone ?? receiver.phone ?? "",
+      receiverCountry: init.receiverCountry ?? receiver.country ?? "",
+      receiverState: init.receiverState ?? receiver.state ?? "",
+      receiverCity: init.receiverCity ?? receiver.city ?? "",
+      receiverPostalCode: init.receiverPostalCode ?? receiver.postalCode ?? "",
       receiverAddress: init.receiverAddress ?? receiver.address ?? "",
       cargo: { ...EMPTY_FORM.cargo, ...(init.cargo || {}) },
       categoryDetails: {
@@ -191,6 +201,30 @@ export default function ShipmentForm({ initialValue, onSave, saving }) {
       [form.destinationCity, form.destinationCountry].filter(Boolean).join(", ") ||
       "";
 
+    const senderObj = {
+      name: form.senderName,
+      company: form.senderCompany,
+      email: form.senderEmail,
+      phone: form.senderPhone,
+      country: form.senderCountry,
+      state: form.senderState,
+      city: form.senderCity,
+      postalCode: form.senderPostalCode,
+      address: form.senderAddress || form.pickupAddress,
+    };
+
+    const receiverObj = {
+      name: form.receiverName,
+      company: form.receiverCompany,
+      email: form.receiverEmail,
+      phone: form.receiverPhone,
+      country: form.receiverCountry,
+      state: form.receiverState,
+      city: form.receiverCity,
+      postalCode: form.receiverPostalCode,
+      address: form.receiverAddress || form.deliveryAddress,
+    };
+
     onSave({
       ...form,
       trackingNumber: String(form.trackingNumber || "").trim().toUpperCase(),
@@ -198,6 +232,8 @@ export default function ShipmentForm({ initialValue, onSave, saving }) {
       destination: destinationLabel,
       mode: form.shippingMethod,
       expectedDelivery: form.estimatedDeliveryDate,
+      senderDisplayName: form.senderName,
+      receiverDisplayName: form.receiverName,
       general: {
         ...(initialValue?.general || {}),
         shippedDate: form.shippedDate,
@@ -212,24 +248,17 @@ export default function ShipmentForm({ initialValue, onSave, saving }) {
         lng: form.lng || form.originLng,
       },
       parties: {
-        sender: {
-          name: form.senderName,
-          email: form.senderEmail,
-          phone: form.senderPhone,
-          address: form.senderAddress,
-        },
-        receiver: {
-          name: form.receiverName,
-          email: form.receiverEmail,
-          phone: form.receiverPhone,
-          address: form.receiverAddress,
-        },
+        sender: senderObj,
+        receiver: receiverObj,
       },
     });
   };
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-6 rounded-xl border bg-white p-4">
+    <form
+      onSubmit={handleSubmit}
+      className="space-y-6 rounded-xl border bg-white p-4"
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-lg font-semibold text-[#0b1f3a]">
           Create / Update Shipment
@@ -262,7 +291,7 @@ export default function ShipmentForm({ initialValue, onSave, saving }) {
         <select
           value={form.category}
           onChange={(e) => setField("category", e.target.value)}
-          className="rounded border p-2 text-sm bg-white"
+          className="rounded border bg-white p-2 text-sm"
         >
           {SHIPMENT_CATEGORIES.map((c) => (
             <option key={c} value={c}>
@@ -273,7 +302,7 @@ export default function ShipmentForm({ initialValue, onSave, saving }) {
         <select
           value={form.shippingMethod}
           onChange={(e) => setField("shippingMethod", e.target.value)}
-          className="rounded border p-2 text-sm bg-white"
+          className="rounded border bg-white p-2 text-sm"
         >
           {DELIVERY_MODES.map((m) => (
             <option key={m} value={m}>
@@ -284,7 +313,7 @@ export default function ShipmentForm({ initialValue, onSave, saving }) {
         <select
           value={form.priority}
           onChange={(e) => setField("priority", e.target.value)}
-          className="rounded border p-2 text-sm bg-white"
+          className="rounded border bg-white p-2 text-sm"
         >
           {PRIORITY_LEVELS.map((p) => (
             <option key={p} value={p}>
@@ -295,7 +324,7 @@ export default function ShipmentForm({ initialValue, onSave, saving }) {
         <select
           value={form.status}
           onChange={(e) => setField("status", e.target.value)}
-          className="rounded border p-2 text-sm bg-white"
+          className="rounded border bg-white p-2 text-sm"
         >
           {TRACKING_STATUSES.map((s) => (
             <option key={s.label} value={s.label}>
@@ -321,7 +350,7 @@ export default function ShipmentForm({ initialValue, onSave, saving }) {
       {/* Dates & Status History Note */}
       <div className="grid gap-3 rounded bg-slate-50 p-3 sm:grid-cols-2">
         <div>
-          <label className="block text-xs font-medium text-slate-600 mb-1">
+          <label className="mb-1 block text-xs font-medium text-slate-600">
             Pickup Date &amp; Time
           </label>
           <input
@@ -332,33 +361,33 @@ export default function ShipmentForm({ initialValue, onSave, saving }) {
           />
         </div>
         <div>
-          <label className="block text-xs font-medium text-slate-600 mb-1">
+          <label className="mb-1 block text-xs font-medium text-slate-600">
             Shipped Date
           </label>
           <input
-            placeholder="e.g. Dec 26, 2026"
+            placeholder="e.g. Dec 29, 2026 - 5:00 PM"
             value={form.shippedDate}
             onChange={(e) => setField("shippedDate", e.target.value)}
             className="w-full rounded border bg-white p-2 text-sm"
           />
         </div>
         <div>
-          <label className="block text-xs font-medium text-slate-600 mb-1">
+          <label className="mb-1 block text-xs font-medium text-slate-600">
             Expected Delivery
           </label>
           <input
-            placeholder="e.g. Dec 28, 2026 - 05:00 PM"
+            placeholder="e.g. Jan 01, 2027 - 6:30 PM"
             value={form.estimatedDeliveryDate}
             onChange={(e) => setField("estimatedDeliveryDate", e.target.value)}
             className="w-full rounded border bg-white p-2 text-sm"
           />
         </div>
         <div>
-          <label className="block text-xs font-medium text-slate-600 mb-1">
+          <label className="mb-1 block text-xs font-medium text-slate-600">
             Current Location
           </label>
           <input
-            placeholder="e.g. Minnesota"
+            placeholder="e.g. Texas"
             value={form.currentLocation}
             onChange={(e) => setField("currentLocation", e.target.value)}
             className="w-full rounded border bg-white p-2 text-sm"
@@ -401,13 +430,13 @@ export default function ShipmentForm({ initialValue, onSave, saving }) {
           className="rounded border p-2 text-sm"
         />
         <input
-          placeholder="Origin Lat (e.g. 44.9778)"
+          placeholder="Origin Lat (e.g. 31.9686)"
           value={form.originLat}
           onChange={(e) => setField("originLat", e.target.value)}
           className="rounded border p-2 text-sm"
         />
         <input
-          placeholder="Origin Lng (e.g. -93.2650)"
+          placeholder="Origin Lng (e.g. -99.9018)"
           value={form.originLng}
           onChange={(e) => setField("originLng", e.target.value)}
           className="rounded border p-2 text-sm"
@@ -426,98 +455,236 @@ export default function ShipmentForm({ initialValue, onSave, saving }) {
         />
       </div>
 
-      {/* Sender & Receiver Info */}
-      <div className="grid gap-3 sm:grid-cols-2">
-        <input
-          placeholder="Sender Full Name"
-          value={form.senderName}
-          onChange={(e) => setField("senderName", e.target.value)}
-          className="rounded border p-2 text-sm"
-        />
-        <input
-          placeholder="Receiver Full Name"
-          value={form.receiverName}
-          onChange={(e) => setField("receiverName", e.target.value)}
-          className="rounded border p-2 text-sm"
-        />
-        <input
-          placeholder="Sender Email"
-          value={form.senderEmail}
-          onChange={(e) => setField("senderEmail", e.target.value)}
-          className="rounded border p-2 text-sm"
-        />
-        <input
-          placeholder="Receiver Email"
-          value={form.receiverEmail}
-          onChange={(e) => setField("receiverEmail", e.target.value)}
-          className="rounded border p-2 text-sm"
-        />
-        <input
-          placeholder="Sender Phone"
-          value={form.senderPhone}
-          onChange={(e) => setField("senderPhone", e.target.value)}
-          className="rounded border p-2 text-sm"
-        />
-        <input
-          placeholder="Receiver Phone"
-          value={form.receiverPhone}
-          onChange={(e) => setField("receiverPhone", e.target.value)}
-          className="rounded border p-2 text-sm"
-        />
-        <input
-          placeholder="Complete Pickup Address"
-          value={form.pickupAddress}
-          onChange={(e) => {
-            setField("pickupAddress", e.target.value);
-            setField("senderAddress", e.target.value);
-          }}
-          className="rounded border p-2 text-sm"
-        />
-        <input
-          placeholder="Complete Delivery Address"
-          value={form.deliveryAddress}
-          onChange={(e) => {
-            setField("deliveryAddress", e.target.value);
-            setField("receiverAddress", e.target.value);
-          }}
-          className="rounded border p-2 text-sm"
-        />
+      {/* Sender Information */}
+      <div className="space-y-3 rounded-lg border bg-slate-50 p-3">
+        <div className="text-xs font-bold uppercase tracking-wider text-[#0b1f3a]">
+          Sender Information
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <input
+            placeholder="Sender Full Name"
+            value={form.senderName}
+            onChange={(e) => setField("senderName", e.target.value)}
+            className="rounded border bg-white p-2 text-sm"
+          />
+          <input
+            placeholder="Sender Company (optional)"
+            value={form.senderCompany}
+            onChange={(e) => setField("senderCompany", e.target.value)}
+            className="rounded border bg-white p-2 text-sm"
+          />
+          <input
+            type="email"
+            placeholder="Sender Email"
+            value={form.senderEmail}
+            onChange={(e) => setField("senderEmail", e.target.value)}
+            className="rounded border bg-white p-2 text-sm"
+          />
+          <input
+            placeholder="Sender Phone"
+            value={form.senderPhone}
+            onChange={(e) => setField("senderPhone", e.target.value)}
+            className="rounded border bg-white p-2 text-sm"
+          />
+          <input
+            placeholder="Sender Country"
+            value={form.senderCountry}
+            onChange={(e) => setField("senderCountry", e.target.value)}
+            className="rounded border bg-white p-2 text-sm"
+          />
+          <input
+            placeholder="Sender State / Region"
+            value={form.senderState}
+            onChange={(e) => setField("senderState", e.target.value)}
+            className="rounded border bg-white p-2 text-sm"
+          />
+          <input
+            placeholder="Sender City"
+            value={form.senderCity}
+            onChange={(e) => setField("senderCity", e.target.value)}
+            className="rounded border bg-white p-2 text-sm"
+          />
+          <input
+            placeholder="Sender Postal / ZIP Code"
+            value={form.senderPostalCode}
+            onChange={(e) => setField("senderPostalCode", e.target.value)}
+            className="rounded border bg-white p-2 text-sm"
+          />
+          <input
+            placeholder="Complete Pickup / Sender Address"
+            value={form.pickupAddress}
+            onChange={(e) => {
+              setField("pickupAddress", e.target.value);
+              setField("senderAddress", e.target.value);
+            }}
+            className="rounded border bg-white p-2 text-sm sm:col-span-2"
+          />
+        </div>
       </div>
 
+      {/* Receiver Information */}
+      <div className="space-y-3 rounded-lg border bg-slate-50 p-3">
+        <div className="text-xs font-bold uppercase tracking-wider text-[#0b1f3a]">
+          Receiver Information
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <input
+            placeholder="Receiver Full Name"
+            value={form.receiverName}
+            onChange={(e) => setField("receiverName", e.target.value)}
+            className="rounded border bg-white p-2 text-sm"
+          />
+          <input
+            placeholder="Receiver Company (optional)"
+            value={form.receiverCompany}
+            onChange={(e) => setField("receiverCompany", e.target.value)}
+            className="rounded border bg-white p-2 text-sm"
+          />
+          <input
+            type="email"
+            placeholder="Receiver Email"
+            value={form.receiverEmail}
+            onChange={(e) => setField("receiverEmail", e.target.value)}
+            className="rounded border bg-white p-2 text-sm"
+          />
+          <input
+            placeholder="Receiver Phone"
+            value={form.receiverPhone}
+            onChange={(e) => setField("receiverPhone", e.target.value)}
+            className="rounded border bg-white p-2 text-sm"
+          />
+          <input
+            placeholder="Receiver Country"
+            value={form.receiverCountry}
+            onChange={(e) => setField("receiverCountry", e.target.value)}
+            className="rounded border bg-white p-2 text-sm"
+          />
+          <input
+            placeholder="Receiver State / Region"
+            value={form.receiverState}
+            onChange={(e) => setField("receiverState", e.target.value)}
+            className="rounded border bg-white p-2 text-sm"
+          />
+          <input
+            placeholder="Receiver City"
+            value={form.receiverCity}
+            onChange={(e) => setField("receiverCity", e.target.value)}
+            className="rounded border bg-white p-2 text-sm"
+          />
+          <input
+            placeholder="Receiver Postal / ZIP Code"
+            value={form.receiverPostalCode}
+            onChange={(e) => setField("receiverPostalCode", e.target.value)}
+            className="rounded border bg-white p-2 text-sm"
+          />
+          <input
+            placeholder="Complete Delivery / Receiver Address"
+            value={form.deliveryAddress}
+            onChange={(e) => {
+              setField("deliveryAddress", e.target.value);
+              setField("receiverAddress", e.target.value);
+            }}
+            className="rounded border bg-white p-2 text-sm sm:col-span-2"
+          />
+        </div>
+      </div>
+
+      {/* Pet / Animal Details */}
       {isPetOrAnimal && (
-        <div className="grid gap-3 rounded bg-slate-50 p-3 sm:grid-cols-2">
-          <input
-            placeholder="Pet Name"
-            value={form.categoryDetails.petName}
-            onChange={(e) =>
-              setNested("categoryDetails", "petName", e.target.value)
-            }
-            className="rounded border bg-white p-2 text-sm"
-          />
-          <input
-            placeholder="Species & Breed"
-            value={form.categoryDetails.breed}
-            onChange={(e) =>
-              setNested("categoryDetails", "breed", e.target.value)
-            }
-            className="rounded border bg-white p-2 text-sm"
-          />
-          <input
-            placeholder="Microchip #"
-            value={form.categoryDetails.microchip}
-            onChange={(e) =>
-              setNested("categoryDetails", "microchip", e.target.value)
-            }
-            className="rounded border bg-white p-2 text-sm"
-          />
-          <input
-            placeholder="Emergency Contact"
-            value={form.categoryDetails.emergencyContact}
-            onChange={(e) =>
-              setNested("categoryDetails", "emergencyContact", e.target.value)
-            }
-            className="rounded border bg-white p-2 text-sm"
-          />
+        <div className="space-y-3 rounded-lg border bg-amber-50/40 p-3">
+          <div className="text-xs font-bold uppercase tracking-wider text-[#0b1f3a]">
+            Pet / Animal Information
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <input
+              placeholder="Pet Name"
+              value={form.categoryDetails.petName}
+              onChange={(e) =>
+                setNested("categoryDetails", "petName", e.target.value)
+              }
+              className="rounded border bg-white p-2 text-sm"
+            />
+            <input
+              placeholder="Species (e.g. Dog, Cat, Bird)"
+              value={form.categoryDetails.species}
+              onChange={(e) =>
+                setNested("categoryDetails", "species", e.target.value)
+              }
+              className="rounded border bg-white p-2 text-sm"
+            />
+            <input
+              placeholder="Breed"
+              value={form.categoryDetails.breed}
+              onChange={(e) =>
+                setNested("categoryDetails", "breed", e.target.value)
+              }
+              className="rounded border bg-white p-2 text-sm"
+            />
+            <input
+              placeholder="Gender (e.g. Male / Female)"
+              value={form.categoryDetails.gender}
+              onChange={(e) =>
+                setNested("categoryDetails", "gender", e.target.value)
+              }
+              className="rounded border bg-white p-2 text-sm"
+            />
+            <input
+              placeholder="Age or Date of Birth"
+              value={form.categoryDetails.ageOrDob}
+              onChange={(e) =>
+                setNested("categoryDetails", "ageOrDob", e.target.value)
+              }
+              className="rounded border bg-white p-2 text-sm"
+            />
+            <input
+              placeholder="Color / Markings"
+              value={form.categoryDetails.color}
+              onChange={(e) =>
+                setNested("categoryDetails", "color", e.target.value)
+              }
+              className="rounded border bg-white p-2 text-sm"
+            />
+            <input
+              placeholder="Microchip #"
+              value={form.categoryDetails.microchip}
+              onChange={(e) =>
+                setNested("categoryDetails", "microchip", e.target.value)
+              }
+              className="rounded border bg-white p-2 text-sm"
+            />
+            <input
+              placeholder="Crate Info / Dimensions"
+              value={form.categoryDetails.crateInfo}
+              onChange={(e) =>
+                setNested("categoryDetails", "crateInfo", e.target.value)
+              }
+              className="rounded border bg-white p-2 text-sm"
+            />
+            <input
+              placeholder="Emergency Contact"
+              value={form.categoryDetails.emergencyContact}
+              onChange={(e) =>
+                setNested("categoryDetails", "emergencyContact", e.target.value)
+              }
+              className="rounded border bg-white p-2 text-sm"
+            />
+            <input
+              placeholder="Health / Import Permits"
+              value={form.categoryDetails.permits}
+              onChange={(e) =>
+                setNested("categoryDetails", "permits", e.target.value)
+              }
+              className="rounded border bg-white p-2 text-sm"
+            />
+            <input
+              placeholder="Feeding & Care Notes"
+              value={form.categoryDetails.feedingNotes}
+              onChange={(e) =>
+                setNested("categoryDetails", "feedingNotes", e.target.value)
+              }
+              className="rounded border bg-white p-2 text-sm sm:col-span-2"
+            />
+          </div>
         </div>
       )}
 
