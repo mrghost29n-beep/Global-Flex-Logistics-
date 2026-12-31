@@ -21,7 +21,6 @@ import {
   where,
   serverTimestamp,
 } from 'firebase/firestore';
-import { jsPDF } from 'jspdf';
 import {
   Globe,
   Plane,
@@ -32,7 +31,6 @@ import {
   Package,
   ShieldCheck,
   Search,
-  Download,
   LogOut,
   Settings,
   Trash2,
@@ -191,7 +189,7 @@ const PROCESS_STEPS = [
   { step: '01', title: 'Request & Book', text: 'Submit cargo specs or receive your tracking code from dispatch.' },
   { step: '02', title: 'Pickup & Hub Check', text: 'Items are inspected, weighed, and processed at origin.' },
   { step: '03', title: 'Customs & Transit', text: 'Clearance and live milestone updates across air, sea, or land legs.' },
-  { step: '04', title: 'Delivery & Receipt', text: 'Final handoff with a printable shipment record.' },
+  { step: '04', title: 'Delivery & Receipt', text: 'Final handoff with a shipment record.' },
 ];
 
 const FAQS = [
@@ -205,7 +203,7 @@ const FAQS = [
   },
   {
     q: 'Is tracking available for international shipments?',
-    a: 'Yes. Enter your tracking number on the Home page to view all 8 milestones, the live map, and a printable receipt—or sign in to receive live in-app status updates.',
+    a: 'Yes. Enter your tracking number on the Home page to view all 8 milestones and the live map—or sign in to receive live in-app status updates.',
   },
   {
     q: 'How long does international shipping typically take?',
@@ -297,302 +295,6 @@ function formatPartyLocation(party = {}, fallback = {}) {
     .filter(Boolean)
     .join(' ');
   return [cityState, countryZip].filter(Boolean).join(' • ');
-}
-
-function safePdfText(val, fallback = '—') {
-  if (val === null || val === undefined || val === '') return fallback;
-  return String(val);
-}
-
-function downloadShipmentReceiptPdf({ shipment, history = [], siteSettings = {} }) {
-  const pdf = new jsPDF({ unit: 'pt', format: 'a4' });
-  const pageWidth = pdf.internal.pageSize.getWidth();
-  const pageHeight = pdf.internal.pageSize.getHeight();
-  const margin = 40;
-  const contentWidth = pageWidth - margin * 2;
-  let y = 0;
-
-  const navy = [11, 31, 58];
-  const amber = [245, 158, 11];
-  const slate = [71, 85, 105];
-  const border = [226, 232, 240];
-  const lightBg = [248, 250, 252];
-
-  const trackingId = safePdfText(shipment.trackingNumber || shipment.id, 'RECEIPT');
-  const sender = shipment.parties?.sender || {};
-  const receiver = shipment.parties?.receiver || {};
-  const general = shipment.general || {};
-  const pet = shipment.categoryDetails || {};
-
-  const ensureSpace = (needed = 60) => {
-    if (y + needed > pageHeight - 54) {
-      pdf.addPage();
-      y = 48;
-    }
-  };
-
-  pdf.setFillColor(...navy);
-  pdf.rect(0, 0, pageWidth, 96, 'F');
-  pdf.setFillColor(...amber);
-  pdf.rect(0, 96, pageWidth, 5, 'F');
-
-  pdf.setTextColor(255, 255, 255);
-  pdf.setFont('helvetica', 'bold');
-  pdf.setFontSize(17);
-  pdf.text(
-    safePdfText(siteSettings.brandName, 'Global Flex Logistics Agency'),
-    margin,
-    38
-  );
-
-  pdf.setFont('helvetica', 'normal');
-  pdf.setFontSize(9.5);
-  pdf.setTextColor(253, 230, 138);
-  pdf.text('OFFICIAL SHIPMENT & PAYMENT RECEIPT', margin, 56);
-
-  pdf.setTextColor(226, 232, 240);
-  pdf.setFontSize(8.5);
-  pdf.text(
-    `${safePdfText(siteSettings.supportEmail)}  |  ${safePdfText(siteSettings.phone)}`,
-    margin,
-    76
-  );
-
-  pdf.setFont('helvetica', 'bold');
-  pdf.setFontSize(8.5);
-  pdf.setTextColor(253, 230, 138);
-  pdf.text('TRACKING NUMBER', pageWidth - margin, 38, { align: 'right' });
-  pdf.setFontSize(12.5);
-  pdf.setTextColor(255, 255, 255);
-  pdf.text(trackingId, pageWidth - margin, 56, { align: 'right' });
-  pdf.setFont('helvetica', 'normal');
-  pdf.setFontSize(8);
-  pdf.setTextColor(203, 213, 225);
-  pdf.text(`Issued: ${formatTimestamp(new Date())}`, pageWidth - margin, 76, {
-    align: 'right',
-  });
-
-  y = 122;
-
-  const drawSectionTitle = (title) => {
-    ensureSpace(32);
-    pdf.setFillColor(...navy);
-    pdf.rect(margin, y, 4, 16, 'F');
-    pdf.setFont('helvetica', 'bold');
-    pdf.setFontSize(10.5);
-    pdf.setTextColor(...navy);
-    pdf.text(title.toUpperCase(), margin + 10, y + 12);
-    y += 24;
-  };
-
-  const drawKeyValueGrid = (rows) => {
-    const colGap = 14;
-    const colW = (contentWidth - colGap) / 2;
-    const rowH = 38;
-
-    for (let i = 0; i < rows.length; i += 2) {
-      ensureSpace(rowH + 8);
-      const pair = [rows[i], rows[i + 1]].filter(Boolean);
-
-      pair.forEach(([label, value], idx) => {
-        const x = margin + idx * (colW + colGap);
-        pdf.setFillColor(...lightBg);
-        pdf.setDrawColor(...border);
-        pdf.roundedRect(x, y, colW, rowH, 4, 4, 'FD');
-
-        pdf.setFont('helvetica', 'bold');
-        pdf.setFontSize(7.5);
-        pdf.setTextColor(...slate);
-        pdf.text(String(label).toUpperCase(), x + 10, y + 13);
-
-        pdf.setFont('helvetica', 'normal');
-        pdf.setFontSize(9.2);
-        pdf.setTextColor(...navy);
-        const lines = pdf.splitTextToSize(safePdfText(value), colW - 20);
-        pdf.text(lines.slice(0, 2), x + 10, y + 27);
-      });
-
-      y += rowH + 8;
-    }
-  };
-
-  drawKeyValueGrid([
-    ['Tracking Status', safePdfText(shipment.status || shipment.stageLabel, 'Booking Confirmed')],
-    ['Payment Status', safePdfText(shipment.paymentStatus, 'Paid')],
-    ['Current Location', safePdfText(shipment.currentLocation || shipment.origin, '—')],
-    ['Delivery Mode', safePdfText(shipment.mode || shipment.shippingMethod, 'Air Freight')],
-    ['Origin', safePdfText(shipment.origin || shipment.originCity)],
-    ['Destination', safePdfText(shipment.destination || shipment.destinationCity)],
-  ]);
-
-  drawSectionTitle('Sender & Receiver Information');
-  ensureSpace(128);
-  const cardGap = 14;
-  const cardW = (contentWidth - cardGap) / 2;
-  const cardH = 120;
-
-  const senderLines = [
-    safePdfText(sender.name || shipment.senderName || shipment.senderDisplayName),
-    sender.company || shipment.senderCompany
-      ? `Company: ${sender.company || shipment.senderCompany}`
-      : null,
-    sender.email || shipment.senderEmail
-      ? `Email: ${sender.email || shipment.senderEmail}`
-      : null,
-    sender.phone || shipment.senderPhone
-      ? `Phone: ${sender.phone || shipment.senderPhone}`
-      : null,
-    sender.address || shipment.pickupAddress || shipment.senderAddress
-      ? `Address: ${sender.address || shipment.pickupAddress || shipment.senderAddress}`
-      : null,
-    formatPartyLocation(sender, {
-      city: shipment.senderCity,
-      state: shipment.senderState,
-      country: shipment.senderCountry,
-      postalCode: shipment.senderPostalCode,
-    }) || null,
-  ].filter(Boolean);
-
-  const receiverLines = [
-    safePdfText(receiver.name || shipment.receiverName || shipment.receiverDisplayName),
-    receiver.company || shipment.receiverCompany
-      ? `Company: ${receiver.company || shipment.receiverCompany}`
-      : null,
-    receiver.email || shipment.receiverEmail
-      ? `Email: ${receiver.email || shipment.receiverEmail}`
-      : null,
-    receiver.phone || shipment.receiverPhone
-      ? `Phone: ${receiver.phone || shipment.receiverPhone}`
-      : null,
-    receiver.address || shipment.deliveryAddress || shipment.receiverAddress
-      ? `Address: ${receiver.address || shipment.deliveryAddress || shipment.receiverAddress}`
-      : null,
-    formatPartyLocation(receiver, {
-      city: shipment.receiverCity,
-      state: shipment.receiverState,
-      country: shipment.receiverCountry,
-      postalCode: shipment.receiverPostalCode,
-    }) || null,
-  ].filter(Boolean);
-
-  [
-    { title: 'SENDER', lines: senderLines, x: margin },
-    { title: 'RECEIVER', lines: receiverLines, x: margin + cardW + cardGap },
-  ].forEach((card) => {
-    pdf.setFillColor(255, 255, 255);
-    pdf.setDrawColor(...border);
-    pdf.roundedRect(card.x, y, cardW, cardH, 5, 5, 'FD');
-    pdf.setFont('helvetica', 'bold');
-    pdf.setFontSize(8.5);
-    pdf.setTextColor(...amber);
-    pdf.text(card.title, card.x + 12, y + 18);
-
-    let ly = y + 33;
-    card.lines.forEach((line, idx) => {
-      pdf.setFont('helvetica', idx === 0 ? 'bold' : 'normal');
-      pdf.setFontSize(8.6);
-      pdf.setTextColor(...(idx === 0 ? navy : slate));
-      const wrapped = pdf.splitTextToSize(line, cardW - 24);
-      pdf.text(wrapped.slice(0, 2), card.x + 12, ly);
-      ly += wrapped.length > 1 ? 22 : 13;
-    });
-  });
-  y += cardH + 18;
-
-  drawSectionTitle('Parcel & Billing Details');
-  drawKeyValueGrid([
-    ['Weight', safePdfText(shipment.cargo?.weight || shipment.weight, 'N/A')],
-    ['Category', safePdfText(shipment.category, 'General Freight')],
-    ['Pickup Date', safePdfText(general.pickupDate || shipment.pickupDate)],
-    ['Shipped Date', safePdfText(general.shippedDate || shipment.shippedDate)],
-    [
-      'Expected Delivery',
-      safePdfText(
-        general.expectedDelivery ||
-          shipment.expectedDelivery ||
-          shipment.estimatedDeliveryDate
-      ),
-    ],
-    ['Total Cost', safePdfText(shipment.totalCost, '—')],
-    ['Amount Paid', safePdfText(shipment.amountPaid, '—')],
-    ['Notes', safePdfText(general.statusNote || shipment.statusNote)],
-  ]);
-
-  const petEntries = [
-    ['Pet Name', pet.petName],
-    ['Species', pet.species],
-    ['Breed', pet.breed],
-    ['Gender', pet.gender],
-    ['Age / DOB', pet.ageOrDob],
-    ['Color', pet.color],
-    ['Microchip #', pet.microchip],
-    ['Crate Info', pet.crateInfo],
-    ['Emergency Contact', pet.emergencyContact],
-    ['Permits', pet.permits],
-    ['Feeding & Care Notes', pet.feedingNotes],
-  ].filter(([, v]) => Boolean(v));
-
-  if (petEntries.length > 0) {
-    drawSectionTitle('Pet / Animal Information');
-    drawKeyValueGrid(petEntries);
-  }
-
-  if (history.length > 0) {
-    drawSectionTitle('Shipment History');
-    history.forEach((h) => {
-      ensureSpace(44);
-      pdf.setFillColor(...lightBg);
-      pdf.setDrawColor(...border);
-      pdf.roundedRect(margin, y, contentWidth, 36, 4, 4, 'FD');
-
-      const ts = formatTimestamp(h.timestamp);
-      pdf.setFont('helvetica', 'bold');
-      pdf.setFontSize(9);
-      pdf.setTextColor(...navy);
-      pdf.text(
-        `${safePdfText(h.status)} — ${safePdfText(h.location)}`,
-        margin + 10,
-        y + 14
-      );
-
-      pdf.setFont('helvetica', 'normal');
-      pdf.setFontSize(8);
-      pdf.setTextColor(...slate);
-      pdf.text(ts, pageWidth - margin - 10, y + 14, { align: 'right' });
-
-      if (h.note) {
-        pdf.text(
-          pdf.splitTextToSize(String(h.note), contentWidth - 20)[0],
-          margin + 10,
-          y + 27
-        );
-      }
-      y += 42;
-    });
-  }
-
-  const totalPages = pdf.getNumberOfPages();
-  for (let p = 1; p <= totalPages; p += 1) {
-    pdf.setPage(p);
-    pdf.setDrawColor(...border);
-    pdf.line(margin, pageHeight - 36, pageWidth - margin, pageHeight - 36);
-    pdf.setFont('helvetica', 'normal');
-    pdf.setFontSize(8);
-    pdf.setTextColor(...slate);
-    pdf.text(
-      safePdfText(
-        siteSettings.policyNote,
-        'All international cargo is subject to customs inspection.'
-      ),
-      margin,
-      pageHeight - 22
-    );
-    pdf.text(`Page ${p} of ${totalPages}`, pageWidth - margin, pageHeight - 22, {
-      align: 'right',
-    });
-  }
-
-  pdf.save(`${trackingId}-receipt.pdf`);
 }
 
 function ScrollReveal({ children, className = '', delay = 0, direction = 'up' }) {
@@ -799,7 +501,7 @@ function ShipmentRouteCard({ shipment }) {
   );
 }
 
-function ShipmentTrackerView({ shipment, siteSettings }) {
+function ShipmentTrackerView({ shipment }) {
   const [history, setHistory] = useState([]);
   const trackingDocId = normalizeTrackingId(shipment?.trackingNumber || shipment?.id);
 
@@ -1152,21 +854,6 @@ function ShipmentTrackerView({ shipment, siteSettings }) {
               {status}
             </span>
           </div>
-
-          <button
-            type="button"
-            onClick={() =>
-              downloadShipmentReceiptPdf({
-                shipment,
-                history,
-                siteSettings,
-              })
-            }
-            className="w-full mt-2 py-3 rounded-xl bg-[#0b1f3a] text-white font-bold inline-flex items-center justify-center gap-2 hover:bg-[#13325c] print:hidden"
-          >
-            <Download className="w-4 h-4" />
-            Download PDF Receipt
-          </button>
         </div>
       </div>
     </div>
@@ -2155,7 +1842,7 @@ export default function App() {
                   <ul className="space-y-3.5 text-sm text-slate-200">
                     {[
                       'Proactive customs & HS-code readiness to reduce avoidable port delays.',
-                      'Transparent milestone tracking with live map coordinates and printable receipts.',
+                      'Transparent milestone tracking with live map coordinates and shipment records.',
                       'Dedicated routing across FCL/LCL ocean, priority air, and FTL/LTL ground.',
                       'Direct client portal notifications whenever status or hub location changes.',
                     ].map((point) => (
@@ -2298,7 +1985,7 @@ export default function App() {
                         Track Your Shipment
                       </div>
                       <p className="text-sm text-slate-600 mt-1">
-                        Enter a tracking code to view parcel details, progress, route map, and download a PDF receipt.
+                        Enter a tracking code to view parcel details, progress, and the shipment route map.
                       </p>
                       <form onSubmit={handleTrackSearch} className="mt-4 space-y-3">
                         <div className="relative">
@@ -2336,10 +2023,7 @@ export default function App() {
 
               {selectedShipment && !selectedShipment.notFound && (
                 <ScrollReveal direction="up">
-                  <ShipmentTrackerView
-                    shipment={selectedShipment}
-                    siteSettings={siteSettings}
-                  />
+                  <ShipmentTrackerView shipment={selectedShipment} />
                 </ScrollReveal>
               )}
             </div>
@@ -3347,4 +3031,4 @@ export default function App() {
       </footer>
     </div>
   );
-} 
+}
