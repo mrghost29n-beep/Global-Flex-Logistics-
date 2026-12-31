@@ -47,11 +47,16 @@ export function normalizeTrackingId(value = "") {
   return value.trim().toUpperCase();
 }
 
-export function buildPublicShipmentPayload(form) {
+export function normalizeEmail(value = "") {
+  return String(value).trim().toLowerCase();
+}
+
+export function buildPublicShipmentPayload(form = {}) {
   const trackingNumber = normalizeTrackingId(
     form.trackingNumber || generateTrackingNumber()
   );
-  const customerEmail = (form.customerEmail || "").trim().toLowerCase();
+  const customerEmail = normalizeEmail(form.customerEmail);
+  const documents = Array.isArray(form.documents) ? form.documents : [];
 
   return {
     trackingNumber,
@@ -73,14 +78,12 @@ export function buildPublicShipmentPayload(form) {
     senderDisplayName: (form.senderName || "").trim(),
     receiverDisplayName: (form.receiverName || "").trim(),
     archived: Boolean(form.archived),
-    customerDocuments: (form.documents || []).filter(
-      (doc) => doc && doc.customerVisible
-    ),
+    customerDocuments: documents.filter((doc) => doc && doc.customerVisible),
     updatedAt: new Date().toISOString(),
   };
 }
 
-export function buildPrivateShipmentPayload(form) {
+export function buildPrivateShipmentPayload(form = {}) {
   const trackingNumber = normalizeTrackingId(
     form.trackingNumber || generateTrackingNumber()
   );
@@ -93,10 +96,11 @@ export function buildPrivateShipmentPayload(form) {
     0,
     totalCost + additionalCharges + insuranceCost + customsDuty - amountPaid
   );
+  const documents = Array.isArray(form.documents) ? form.documents : [];
 
   return {
     trackingNumber,
-    customerEmail: (form.customerEmail || "").trim().toLowerCase(),
+    customerEmail: normalizeEmail(form.customerEmail),
     general: {
       pickupAddress: (form.pickupAddress || "").trim(),
       deliveryAddress: (form.deliveryAddress || "").trim(),
@@ -143,7 +147,7 @@ export function buildPrivateShipmentPayload(form) {
       internalFinancialNotes: form.internalFinancialNotes || "",
     },
     internalNotes: form.internalNotes || "",
-    documents: form.documents || [],
+    documents,
     updatedAt: new Date().toISOString(),
   };
 }
