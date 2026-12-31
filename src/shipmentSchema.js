@@ -51,9 +51,11 @@ export function buildPublicShipmentPayload(form) {
   const trackingNumber = normalizeTrackingId(
     form.trackingNumber || generateTrackingNumber()
   );
+  const customerEmail = (form.customerEmail || "").trim().toLowerCase();
 
   return {
     trackingNumber,
+    customerEmail,
     category: form.category || "Other",
     title: (form.title || "").trim(),
     referenceNumber: (form.referenceNumber || "").trim(),
