@@ -1,8 +1,14 @@
 import { jsPDF } from 'jspdf';
 
-function safe(val, fallback = '—') {
+function safe(val, fallback = 'N/A') {
   if (val === null || val === undefined || val === '') return fallback;
   return String(val);
+}
+
+function formatDate(val) {
+  if (!val) return '';
+  const d = typeof val?.toDate === 'function' ? val.toDate() : new Date(val);
+  return Number.isNaN(d.getTime()) ? String(val) : d.toLocaleString();
 }
 
 function formatLocation(party = {}, fallback = {}) {
@@ -15,7 +21,7 @@ function formatLocation(party = {}, fallback = {}) {
   ]
     .filter(Boolean)
     .join(' ');
-  return [cityState, countryZip].filter(Boolean).join(' • ');
+  return [cityState, countryZip].filter(Boolean).join(' | ');
 }
 
 export function downloadShipmentReceiptPdf({
@@ -23,6 +29,8 @@ export function downloadShipmentReceiptPdf({
   history = [],
   siteSettings = {},
 }) {
+  if (!shipment) return;
+
   const doc = new jsPDF({ unit: 'pt', format: 'a4' });
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
@@ -68,12 +76,11 @@ export function downloadShipmentReceiptPdf({
   doc.setTextColor(226, 232, 240);
   doc.setFontSize(9);
   doc.text(
-    `${safe(siteSettings.supportEmail)}  |  ${safe(siteSettings.phone)}`,
+    `${safe(siteSettings.supportEmail, '-')}  |  ${safe(siteSettings.phone, '-')}`,
     margin,
     76
   );
 
-  // Tracking badge
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(9);
   doc.setTextColor(253, 230, 138);
@@ -104,7 +111,7 @@ export function downloadShipmentReceiptPdf({
   const drawKeyValueGrid = (rows) => {
     const colGap = 14;
     const colW = (contentWidth - colGap) / 2;
-    const rowH = 38;
+    const rowH = 40;
 
     for (let i = 0; i < rows.length; i += 2) {
       ensureSpace(rowH + 8);
@@ -135,66 +142,81 @@ export function downloadShipmentReceiptPdf({
   drawKeyValueGrid([
     ['Tracking Status', safe(shipment.status || shipment.stageLabel, 'Booking Confirmed')],
     ['Payment Status', safe(shipment.paymentStatus, 'Paid')],
-    ['Current Location', safe(shipment.currentLocation || shipment.origin, '—')],
+    ['Current Location', safe(shipment.currentLocation || shipment.origin)],
     ['Delivery Mode', safe(shipment.mode || shipment.shippingMethod, 'Air Freight')],
     ['Origin', safe(shipment.origin || shipment.originCity)],
     ['Destination', safe(shipment.destination || shipment.destinationCity)],
   ]);
 
-  // Sender & Receiver cards
+  // Sender & Receiver cards with dynamic height
   drawSectionTitle('Sender & Receiver Information');
-  ensureSpace(124);
   const cardGap = 14;
   const cardW = (contentWidth - cardGap) / 2;
-  const cardH = 116;
 
-  const senderLines = [
-    safe(sender.name || shipment.senderName || shipment.senderDisplayName),
-    (sender.company || shipment.senderCompany)
-      ? `Company: ${sender.company || shipment.senderCompany}`
-      : null,
-    (sender.email || shipment.senderEmail)
-      ? `Email: ${sender.email || shipment.senderEmail}`
-      : null,
-    (sender.phone || shipment.senderPhone)
-      ? `Phone: ${sender.phone || shipment.senderPhone}`
-      : null,
-    (sender.address || shipment.pickupAddress || shipment.senderAddress)
-      ? `Address: ${sender.address || shipment.pickupAddress || shipment.senderAddress}`
-      : null,
-    formatLocation(sender, {
+  const buildPartyLines = (party, fallback, prefix) =>
+    [
+      safe(party.name || shipment[`${prefix}Name`] || shipment[`${prefix}DisplayName`]),
+      (party.company || shipment[`${prefix}Company`])
+        ? `Company: ${party.company || shipment[`${prefix}Company`]}`
+        : null,
+      (party.email || shipment[`${prefix}Email`])
+        ? `Email: ${party.email || shipment[`${prefix}Email`]}`
+        : null,
+      (party.phone || shipment[`${prefix}Phone`])
+        ? `Phone: ${party.phone || shipment[`${prefix}Phone`]}`
+        : null,
+      (party.address ||
+        shipment[prefix === 'sender' ? 'pickupAddress' : 'deliveryAddress'] ||
+        shipment[`${prefix}Address`])
+        ? `Address: ${
+            party.address ||
+            shipment[prefix === 'sender' ? 'pickupAddress' : 'deliveryAddress'] ||
+            shipment[`${prefix}Address`]
+          }`
+        : null,
+      formatLocation(party, fallback) || null,
+    ].filter(Boolean);
+
+  const senderLines = buildPartyLines(
+    sender,
+    {
       city: shipment.senderCity,
       state: shipment.senderState,
       country: shipment.senderCountry,
       postalCode: shipment.senderPostalCode,
-    }) || null,
-  ].filter(Boolean);
+    },
+    'sender'
+  );
 
-  const receiverLines = [
-    safe(receiver.name || shipment.receiverName || shipment.receiverDisplayName),
-    (receiver.company || shipment.receiverCompany)
-      ? `Company: ${receiver.company || shipment.receiverCompany}`
-      : null,
-    (receiver.email || shipment.receiverEmail)
-      ? `Email: ${receiver.email || shipment.receiverEmail}`
-      : null,
-    (receiver.phone || shipment.receiverPhone)
-      ? `Phone: ${receiver.phone || shipment.receiverPhone}`
-      : null,
-    (receiver.address || shipment.deliveryAddress || shipment.receiverAddress)
-      ? `Address: ${receiver.address || shipment.deliveryAddress || shipment.receiverAddress}`
-      : null,
-    formatLocation(receiver, {
+  const receiverLines = buildPartyLines(
+    receiver,
+    {
       city: shipment.receiverCity,
       state: shipment.receiverState,
       country: shipment.receiverCountry,
       postalCode: shipment.receiverPostalCode,
-    }) || null,
-  ].filter(Boolean);
+    },
+    'receiver'
+  );
+
+  const wrapCard = (lines) =>
+    lines.map((line, idx) => {
+      doc.setFont('helvetica', idx === 0 ? 'bold' : 'normal');
+      doc.setFontSize(8.8);
+      return { idx, wrapped: doc.splitTextToSize(line, cardW - 24) };
+    });
+
+  const senderWrapped = wrapCard(senderLines);
+  const receiverWrapped = wrapCard(receiverLines);
+  const calcHeight = (wrappedList) =>
+    34 + wrappedList.reduce((acc, item) => acc + item.wrapped.length * 12.5 + 2, 0);
+  const cardH = Math.max(116, calcHeight(senderWrapped), calcHeight(receiverWrapped));
+
+  ensureSpace(cardH + 18);
 
   [
-    { title: 'SENDER', lines: senderLines, x: margin },
-    { title: 'RECEIVER', lines: receiverLines, x: margin + cardW + cardGap },
+    { title: 'SENDER', wrappedList: senderWrapped, x: margin },
+    { title: 'RECEIVER', wrappedList: receiverWrapped, x: margin + cardW + cardGap },
   ].forEach((card) => {
     doc.setFillColor(255, 255, 255);
     doc.setDrawColor(...border);
@@ -205,13 +227,12 @@ export function downloadShipmentReceiptPdf({
     doc.text(card.title, card.x + 12, y + 18);
 
     let ly = y + 33;
-    card.lines.forEach((line, idx) => {
+    card.wrappedList.forEach(({ idx, wrapped }) => {
       doc.setFont('helvetica', idx === 0 ? 'bold' : 'normal');
       doc.setFontSize(8.8);
       doc.setTextColor(...(idx === 0 ? navy : slate));
-      const wrapped = doc.splitTextToSize(line, cardW - 24);
-      doc.text(wrapped.slice(0, 2), card.x + 12, ly);
-      ly += wrapped.length > 1 ? 22 : 13;
+      doc.text(wrapped, card.x + 12, ly);
+      ly += wrapped.length * 12.5 + 2;
     });
   });
   y += cardH + 18;
@@ -231,8 +252,8 @@ export function downloadShipmentReceiptPdf({
           shipment.estimatedDeliveryDate
       ),
     ],
-    ['Total Cost', safe(shipment.totalCost, '—')],
-    ['Amount Paid', safe(shipment.amountPaid, '—')],
+    ['Total Cost', safe(shipment.totalCost)],
+    ['Amount Paid', safe(shipment.amountPaid)],
     ['Notes', safe(general.statusNote || shipment.statusNote)],
   ]);
 
@@ -260,30 +281,33 @@ export function downloadShipmentReceiptPdf({
   if (history.length > 0) {
     drawSectionTitle('Shipment History');
     history.forEach((h) => {
-      ensureSpace(44);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8);
+      const noteLines = h.note
+        ? doc.splitTextToSize(String(h.note), contentWidth - 20)
+        : [];
+      const rowH = noteLines.length > 0 ? 28 + noteLines.length * 11 : 32;
+
+      ensureSpace(rowH + 8);
       doc.setFillColor(...lightBg);
       doc.setDrawColor(...border);
-      doc.roundedRect(margin, y, contentWidth, 36, 4, 4, 'FD');
+      doc.roundedRect(margin, y, contentWidth, rowH, 4, 4, 'FD');
 
-      const ts = h.timestamp ? new Date(h.timestamp).toLocaleString() : '';
+      const ts = formatDate(h.timestamp);
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(9);
       doc.setTextColor(...navy);
-      doc.text(`${safe(h.status)} — ${safe(h.location)}`, margin + 10, y + 14);
+      doc.text(`${safe(h.status)} - ${safe(h.location)}`, margin + 10, y + 14);
 
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(8);
       doc.setTextColor(...slate);
       doc.text(ts, pageWidth - margin - 10, y + 14, { align: 'right' });
 
-      if (h.note) {
-        doc.text(
-          doc.splitTextToSize(String(h.note), contentWidth - 20)[0],
-          margin + 10,
-          y + 27
-        );
+      if (noteLines.length > 0) {
+        doc.text(noteLines, margin + 10, y + 27);
       }
-      y += 42;
+      y += rowH + 6;
     });
   }
 
@@ -297,7 +321,10 @@ export function downloadShipmentReceiptPdf({
     doc.setFontSize(8);
     doc.setTextColor(...slate);
     doc.text(
-      safe(siteSettings.policyNote, 'All international cargo is subject to customs inspection.'),
+      safe(
+        siteSettings.policyNote,
+        'All international cargo is subject to customs inspection.'
+      ),
       margin,
       pageHeight - 22
     );
