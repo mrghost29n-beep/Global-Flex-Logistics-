@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { initializeApp, getApps, getApp } from 'firebase/app';
 import {
   getAuth,
@@ -228,13 +228,13 @@ const NAV_ITEMS = [
 ];
 
 const firebaseConfig = {
-  apiKey: "AIzaSyDfc1zKX7sB-1gJcYjFn-nhvxavXGOf7SI",
-  authDomain: "global-flex-logistics.firebaseapp.com",
-  projectId: "global-flex-logistics",
-  storageBucket: "global-flex-logistics.firebasestorage.app",
-  messagingSenderId: "423511282761",
-  appId: "1:423511282761:web:b773aa845486918752db98",
-  measurementId: "G-LB1K5C8GLE"
+  apiKey: 'AIzaSyDfc1zKX7sB-1gJcYjFn-nhvxavXGOf7SI',
+  authDomain: 'global-flex-logistics.firebaseapp.com',
+  projectId: 'global-flex-logistics',
+  storageBucket: 'global-flex-logistics.firebasestorage.app',
+  messagingSenderId: '423511282761',
+  appId: '1:423511282761:web:b773aa845486918752db98',
+  measurementId: 'G-LB1K5C8GLE',
 };
 const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -242,6 +242,22 @@ const db = getFirestore(app);
 
 function normalizeEmail(value = '') {
   return String(value).trim().toLowerCase();
+}
+
+function formatTimestamp(val, fallback = '') {
+  if (!val) return fallback;
+  try {
+    const date =
+      typeof val?.toDate === 'function'
+        ? val.toDate()
+        : typeof val?.seconds === 'number'
+        ? new Date(val.seconds * 1000)
+        : new Date(val);
+    if (Number.isNaN(date.getTime())) return String(val);
+    return date.toLocaleString();
+  } catch {
+    return String(val);
+  }
 }
 
 function mapStageIndexFromStatus(status = '') {
@@ -284,9 +300,9 @@ function safePdfText(val, fallback = '—') {
 }
 
 function downloadShipmentReceiptPdf({ shipment, history = [], siteSettings = {} }) {
-  const doc = new jsPDF({ unit: 'pt', format: 'a4' });
-  const pageWidth = doc.internal.pageSize.getWidth();
-  const pageHeight = doc.internal.pageSize.getHeight();
+  const pdf = new jsPDF({ unit: 'pt', format: 'a4' });
+  const pageWidth = pdf.internal.pageSize.getWidth();
+  const pageHeight = pdf.internal.pageSize.getHeight();
   const margin = 40;
   const contentWidth = pageWidth - margin * 2;
   let y = 0;
@@ -305,51 +321,51 @@ function downloadShipmentReceiptPdf({ shipment, history = [], siteSettings = {} 
 
   const ensureSpace = (needed = 60) => {
     if (y + needed > pageHeight - 54) {
-      doc.addPage();
+      pdf.addPage();
       y = 48;
     }
   };
 
   // Header banner
-  doc.setFillColor(...navy);
-  doc.rect(0, 0, pageWidth, 96, 'F');
-  doc.setFillColor(...amber);
-  doc.rect(0, 96, pageWidth, 5, 'F');
+  pdf.setFillColor(...navy);
+  pdf.rect(0, 0, pageWidth, 96, 'F');
+  pdf.setFillColor(...amber);
+  pdf.rect(0, 96, pageWidth, 5, 'F');
 
-  doc.setTextColor(255, 255, 255);
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(17);
-  doc.text(
+  pdf.setTextColor(255, 255, 255);
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(17);
+  pdf.text(
     safePdfText(siteSettings.brandName, 'Global Flex Logistics Agency'),
     margin,
     38
   );
 
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(9.5);
-  doc.setTextColor(253, 230, 138);
-  doc.text('OFFICIAL SHIPMENT & PAYMENT RECEIPT', margin, 56);
+  pdf.setFont('helvetica', 'normal');
+  pdf.setFontSize(9.5);
+  pdf.setTextColor(253, 230, 138);
+  pdf.text('OFFICIAL SHIPMENT & PAYMENT RECEIPT', margin, 56);
 
-  doc.setTextColor(226, 232, 240);
-  doc.setFontSize(8.5);
-  doc.text(
+  pdf.setTextColor(226, 232, 240);
+  pdf.setFontSize(8.5);
+  pdf.text(
     `${safePdfText(siteSettings.supportEmail)}  |  ${safePdfText(siteSettings.phone)}`,
     margin,
     76
   );
 
   // Tracking badge
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(8.5);
-  doc.setTextColor(253, 230, 138);
-  doc.text('TRACKING NUMBER', pageWidth - margin, 38, { align: 'right' });
-  doc.setFontSize(12.5);
-  doc.setTextColor(255, 255, 255);
-  doc.text(trackingId, pageWidth - margin, 56, { align: 'right' });
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8);
-  doc.setTextColor(203, 213, 225);
-  doc.text(`Issued: ${new Date().toLocaleString()}`, pageWidth - margin, 76, {
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(8.5);
+  pdf.setTextColor(253, 230, 138);
+  pdf.text('TRACKING NUMBER', pageWidth - margin, 38, { align: 'right' });
+  pdf.setFontSize(12.5);
+  pdf.setTextColor(255, 255, 255);
+  pdf.text(trackingId, pageWidth - margin, 56, { align: 'right' });
+  pdf.setFont('helvetica', 'normal');
+  pdf.setFontSize(8);
+  pdf.setTextColor(203, 213, 225);
+  pdf.text(`Issued: ${formatTimestamp(new Date())}`, pageWidth - margin, 76, {
     align: 'right',
   });
 
@@ -357,12 +373,12 @@ function downloadShipmentReceiptPdf({ shipment, history = [], siteSettings = {} 
 
   const drawSectionTitle = (title) => {
     ensureSpace(32);
-    doc.setFillColor(...navy);
-    doc.rect(margin, y, 4, 16, 'F');
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(10.5);
-    doc.setTextColor(...navy);
-    doc.text(title.toUpperCase(), margin + 10, y + 12);
+    pdf.setFillColor(...navy);
+    pdf.rect(margin, y, 4, 16, 'F');
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(10.5);
+    pdf.setTextColor(...navy);
+    pdf.text(title.toUpperCase(), margin + 10, y + 12);
     y += 24;
   };
 
@@ -377,20 +393,20 @@ function downloadShipmentReceiptPdf({ shipment, history = [], siteSettings = {} 
 
       pair.forEach(([label, value], idx) => {
         const x = margin + idx * (colW + colGap);
-        doc.setFillColor(...lightBg);
-        doc.setDrawColor(...border);
-        doc.roundedRect(x, y, colW, rowH, 4, 4, 'FD');
+        pdf.setFillColor(...lightBg);
+        pdf.setDrawColor(...border);
+        pdf.roundedRect(x, y, colW, rowH, 4, 4, 'FD');
 
-        doc.setFont('helvetica', 'bold');
-        doc.setFontSize(7.5);
-        doc.setTextColor(...slate);
-        doc.text(String(label).toUpperCase(), x + 10, y + 13);
+        pdf.setFont('helvetica', 'bold');
+        pdf.setFontSize(7.5);
+        pdf.setTextColor(...slate);
+        pdf.text(String(label).toUpperCase(), x + 10, y + 13);
 
-        doc.setFont('helvetica', 'normal');
-        doc.setFontSize(9.2);
-        doc.setTextColor(...navy);
-        const lines = doc.splitTextToSize(safePdfText(value), colW - 20);
-        doc.text(lines.slice(0, 2), x + 10, y + 27);
+        pdf.setFont('helvetica', 'normal');
+        pdf.setFontSize(9.2);
+        pdf.setTextColor(...navy);
+        const lines = pdf.splitTextToSize(safePdfText(value), colW - 20);
+        pdf.text(lines.slice(0, 2), x + 10, y + 27);
       });
 
       y += rowH + 8;
@@ -415,16 +431,16 @@ function downloadShipmentReceiptPdf({ shipment, history = [], siteSettings = {} 
 
   const senderLines = [
     safePdfText(sender.name || shipment.senderName || shipment.senderDisplayName),
-    (sender.company || shipment.senderCompany)
+    sender.company || shipment.senderCompany
       ? `Company: ${sender.company || shipment.senderCompany}`
       : null,
-    (sender.email || shipment.senderEmail)
+    sender.email || shipment.senderEmail
       ? `Email: ${sender.email || shipment.senderEmail}`
       : null,
-    (sender.phone || shipment.senderPhone)
+    sender.phone || shipment.senderPhone
       ? `Phone: ${sender.phone || shipment.senderPhone}`
       : null,
-    (sender.address || shipment.pickupAddress || shipment.senderAddress)
+    sender.address || shipment.pickupAddress || shipment.senderAddress
       ? `Address: ${sender.address || shipment.pickupAddress || shipment.senderAddress}`
       : null,
     formatPartyLocation(sender, {
@@ -437,16 +453,16 @@ function downloadShipmentReceiptPdf({ shipment, history = [], siteSettings = {} 
 
   const receiverLines = [
     safePdfText(receiver.name || shipment.receiverName || shipment.receiverDisplayName),
-    (receiver.company || shipment.receiverCompany)
+    receiver.company || shipment.receiverCompany
       ? `Company: ${receiver.company || shipment.receiverCompany}`
       : null,
-    (receiver.email || shipment.receiverEmail)
+    receiver.email || shipment.receiverEmail
       ? `Email: ${receiver.email || shipment.receiverEmail}`
       : null,
-    (receiver.phone || shipment.receiverPhone)
+    receiver.phone || shipment.receiverPhone
       ? `Phone: ${receiver.phone || shipment.receiverPhone}`
       : null,
-    (receiver.address || shipment.deliveryAddress || shipment.receiverAddress)
+    receiver.address || shipment.deliveryAddress || shipment.receiverAddress
       ? `Address: ${receiver.address || shipment.deliveryAddress || shipment.receiverAddress}`
       : null,
     formatPartyLocation(receiver, {
@@ -461,21 +477,21 @@ function downloadShipmentReceiptPdf({ shipment, history = [], siteSettings = {} 
     { title: 'SENDER', lines: senderLines, x: margin },
     { title: 'RECEIVER', lines: receiverLines, x: margin + cardW + cardGap },
   ].forEach((card) => {
-    doc.setFillColor(255, 255, 255);
-    doc.setDrawColor(...border);
-    doc.roundedRect(card.x, y, cardW, cardH, 5, 5, 'FD');
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(8.5);
-    doc.setTextColor(...amber);
-    doc.text(card.title, card.x + 12, y + 18);
+    pdf.setFillColor(255, 255, 255);
+    pdf.setDrawColor(...border);
+    pdf.roundedRect(card.x, y, cardW, cardH, 5, 5, 'FD');
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(8.5);
+    pdf.setTextColor(...amber);
+    pdf.text(card.title, card.x + 12, y + 18);
 
     let ly = y + 33;
     card.lines.forEach((line, idx) => {
-      doc.setFont('helvetica', idx === 0 ? 'bold' : 'normal');
-      doc.setFontSize(8.6);
-      doc.setTextColor(...(idx === 0 ? navy : slate));
-      const wrapped = doc.splitTextToSize(line, cardW - 24);
-      doc.text(wrapped.slice(0, 2), card.x + 12, ly);
+      pdf.setFont('helvetica', idx === 0 ? 'bold' : 'normal');
+      pdf.setFontSize(8.6);
+      pdf.setTextColor(...(idx === 0 ? navy : slate));
+      const wrapped = pdf.splitTextToSize(line, cardW - 24);
+      pdf.text(wrapped.slice(0, 2), card.x + 12, ly);
       ly += wrapped.length > 1 ? 22 : 13;
     });
   });
@@ -526,28 +542,28 @@ function downloadShipmentReceiptPdf({ shipment, history = [], siteSettings = {} 
     drawSectionTitle('Shipment History');
     history.forEach((h) => {
       ensureSpace(44);
-      doc.setFillColor(...lightBg);
-      doc.setDrawColor(...border);
-      doc.roundedRect(margin, y, contentWidth, 36, 4, 4, 'FD');
+      pdf.setFillColor(...lightBg);
+      pdf.setDrawColor(...border);
+      pdf.roundedRect(margin, y, contentWidth, 36, 4, 4, 'FD');
 
-      const ts = h.timestamp ? new Date(h.timestamp).toLocaleString() : '';
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(9);
-      doc.setTextColor(...navy);
-      doc.text(
+      const ts = formatTimestamp(h.timestamp);
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(9);
+      pdf.setTextColor(...navy);
+      pdf.text(
         `${safePdfText(h.status)} — ${safePdfText(h.location)}`,
         margin + 10,
         y + 14
       );
 
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(8);
-      doc.setTextColor(...slate);
-      doc.text(ts, pageWidth - margin - 10, y + 14, { align: 'right' });
+      pdf.setFont('helvetica', 'normal');
+      pdf.setFontSize(8);
+      pdf.setTextColor(...slate);
+      pdf.text(ts, pageWidth - margin - 10, y + 14, { align: 'right' });
 
       if (h.note) {
-        doc.text(
-          doc.splitTextToSize(String(h.note), contentWidth - 20)[0],
+        pdf.text(
+          pdf.splitTextToSize(String(h.note), contentWidth - 20)[0],
           margin + 10,
           y + 27
         );
@@ -557,15 +573,15 @@ function downloadShipmentReceiptPdf({ shipment, history = [], siteSettings = {} 
   }
 
   // Footer across pages
-  const totalPages = doc.getNumberOfPages();
+  const totalPages = pdf.getNumberOfPages();
   for (let p = 1; p <= totalPages; p += 1) {
-    doc.setPage(p);
-    doc.setDrawColor(...border);
-    doc.line(margin, pageHeight - 36, pageWidth - margin, pageHeight - 36);
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(8);
-    doc.setTextColor(...slate);
-    doc.text(
+    pdf.setPage(p);
+    pdf.setDrawColor(...border);
+    pdf.line(margin, pageHeight - 36, pageWidth - margin, pageHeight - 36);
+    pdf.setFont('helvetica', 'normal');
+    pdf.setFontSize(8);
+    pdf.setTextColor(...slate);
+    pdf.text(
       safePdfText(
         siteSettings.policyNote,
         'All international cargo is subject to customs inspection.'
@@ -573,12 +589,12 @@ function downloadShipmentReceiptPdf({ shipment, history = [], siteSettings = {} 
       margin,
       pageHeight - 22
     );
-    doc.text(`Page ${p} of ${totalPages}`, pageWidth - margin, pageHeight - 22, {
+    pdf.text(`Page ${p} of ${totalPages}`, pageWidth - margin, pageHeight - 22, {
       align: 'right',
     });
   }
 
-  doc.save(`${trackingId}-receipt.pdf`);
+  pdf.save(`${trackingId}-receipt.pdf`);
 }
 
 function ScrollReveal({ children, className = '', delay = 0, direction = 'up' }) {
@@ -784,12 +800,12 @@ function ShipmentRouteCard({ shipment }) {
 
 function ShipmentTrackerView({ shipment, siteSettings }) {
   const [history, setHistory] = useState([]);
+  const trackingDocId = normalizeTrackingId(shipment?.trackingNumber || shipment?.id);
 
   useEffect(() => {
-    const id = normalizeTrackingId(shipment?.trackingNumber || shipment?.id);
-    if (!id) return;
+    if (!trackingDocId) return;
     const unsub = onSnapshot(
-      collection(db, 'shipments', id, 'updates'),
+      collection(db, 'shipments', trackingDocId, 'updates'),
       (snap) => {
         const rows = snap.docs
           .map((d) => ({ id: d.id, ...d.data() }))
@@ -801,7 +817,7 @@ function ShipmentTrackerView({ shipment, siteSettings }) {
       () => {}
     );
     return () => unsub();
-  }, [shipment]);
+  }, [trackingDocId]);
 
   const activeIdx = getProgressIndex(shipment.status || shipment.stageLabel || '');
   const payment = shipment.paymentStatus || 'Paid';
@@ -1068,7 +1084,7 @@ function ShipmentTrackerView({ shipment, siteSettings }) {
             {history.map((h) => (
               <div key={h.id} className="space-y-1">
                 <div className="text-xs text-slate-500">
-                  {h.timestamp ? new Date(h.timestamp).toLocaleString() : ''}
+                  {formatTimestamp(h.timestamp)}
                 </div>
                 <span className="inline-block px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 text-xs font-semibold">
                   {h.status}
@@ -1168,6 +1184,7 @@ export default function App() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const accountMenuRef = useRef(null);
+  const focusTimerRef = useRef(null);
   const [scrollY, setScrollY] = useState(0);
 
   const [user, setUser] = useState(null);
@@ -1216,6 +1233,25 @@ export default function App() {
     if (!user?.email) return false;
     return ADMIN_EMAILS.includes(normalizeEmail(user.email));
   }, [user]);
+
+  const currentPage = useMemo(() => {
+    if (route.startsWith('#/admin')) return 'admin';
+    if (route.startsWith('#/about')) return 'about';
+    if (route.startsWith('#/portal')) return 'portal';
+    if (route.startsWith('#/services')) return 'services';
+    if (route.startsWith('#/process')) return 'process';
+    if (route.startsWith('#/quote')) return 'quote';
+    if (route.startsWith('#/faq')) return 'faq';
+    return 'home';
+  }, [route]);
+
+  useEffect(() => {
+    return () => {
+      if (focusTimerRef.current) {
+        clearTimeout(focusTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     const onDocClick = (e) => {
@@ -1284,7 +1320,7 @@ export default function App() {
     setLiveAlert('');
     setMyShipmentsError('');
 
-    if (!user?.email) {
+    if (!authReady || !user?.email) {
       setMyShipments([]);
       return;
     }
@@ -1307,7 +1343,7 @@ export default function App() {
     );
 
     return () => unsub();
-  }, [user]);
+  }, [authReady, user]);
 
   useEffect(() => {
     const prevMap = prevShipmentsRef.current;
@@ -1353,7 +1389,7 @@ export default function App() {
     return () => clearInterval(timer);
   }, []);
 
-  const navigate = (hash) => {
+  const navigate = useCallback((hash) => {
     window.location.hash = hash;
     setRoute(hash);
     setMobileMenuOpen(false);
@@ -1361,7 +1397,7 @@ export default function App() {
     setAuthError('');
     setAuthNotice('');
     window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
+  }, []);
 
   const handleSignOut = async () => {
     setAccountMenuOpen(false);
@@ -1370,19 +1406,20 @@ export default function App() {
     navigate('#/');
   };
 
-  const scrollToTracker = () => {
+  const scrollToTracker = useCallback(() => {
+    if (focusTimerRef.current) {
+      clearTimeout(focusTimerRef.current);
+    }
+    const delay = currentPage !== 'home' ? 250 : 350;
     if (currentPage !== 'home') {
       navigate('#/');
-      setTimeout(() => {
-        document.getElementById('tracking-input')?.focus();
-      }, 250);
-      return;
+    } else {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     }
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-    setTimeout(() => {
+    focusTimerRef.current = setTimeout(() => {
       document.getElementById('tracking-input')?.focus();
-    }, 350);
-  };
+    }, delay);
+  }, [currentPage, navigate]);
 
   const handleTrackSearch = async (e) => {
     e.preventDefault();
@@ -1626,16 +1663,13 @@ export default function App() {
 
     try {
       const normalizedCustomerEmail = normalizeEmail(formData.customerEmail);
-      const publicPayload = buildPublicShipmentPayload({
+      const baseInput = {
         ...formData,
         trackingNumber: trackingId,
         customerEmail: normalizedCustomerEmail,
-      });
-      const privatePayload = buildPrivateShipmentPayload({
-        ...formData,
-        trackingNumber: trackingId,
-        customerEmail: normalizedCustomerEmail,
-      });
+      };
+      const publicPayload = buildPublicShipmentPayload(baseInput);
+      const privatePayload = buildPrivateShipmentPayload(baseInput);
 
       const stageIndex = mapStageIndexFromStatus(publicPayload.status);
       const originLabel =
@@ -1835,17 +1869,6 @@ export default function App() {
     await setDoc(doc(db, 'siteSettings', 'main'), siteSettings, { merge: true });
     setAuthNotice('Site settings saved to Firestore.');
   };
-
-  const currentPage = useMemo(() => {
-    if (route.startsWith('#/admin')) return 'admin';
-    if (route.startsWith('#/about')) return 'about';
-    if (route.startsWith('#/portal')) return 'portal';
-    if (route.startsWith('#/services')) return 'services';
-    if (route.startsWith('#/process')) return 'process';
-    if (route.startsWith('#/quote')) return 'quote';
-    if (route.startsWith('#/faq')) return 'faq';
-    return 'home';
-  }, [route]);
 
   const activeTestimonial = TESTIMONIALS[testimonialIdx];
   const visibleNavItems = NAV_ITEMS.filter((item) => !(item.hash === '#/portal' && user));
