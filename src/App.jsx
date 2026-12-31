@@ -173,6 +173,47 @@ function mapStageIndexFromStatus(status = '') {
   return 0;
 }
 
+function ScrollReveal({ children, className = '', delay = 0, direction = 'up' }) {
+  const [visible, setVisible] = useState(false);
+  const ref = useRef(null);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        setVisible(entry.isIntersecting);
+      },
+      { threshold: 0.12 }
+    );
+
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  const hiddenTransform =
+    direction === 'left'
+      ? '-translate-x-8'
+      : direction === 'right'
+      ? 'translate-x-8'
+      : 'translate-y-8';
+
+  return (
+    <div
+      ref={ref}
+      style={{ transitionDelay: `${delay}ms` }}
+      className={`transition-all duration-700 ease-out will-change-transform ${
+        visible
+          ? 'opacity-100 translate-x-0 translate-y-0'
+          : `opacity-0 ${hiddenTransform}`
+      } ${className}`}
+    >
+      {children}
+    </div>
+  );
+}
+
 function ShipmentLiveMap({ shipment }) {
   const lat = parseFloat(shipment?.lat);
   const lng = parseFloat(shipment?.lng);
@@ -215,6 +256,7 @@ function ShipmentLiveMap({ shipment }) {
 export default function App() {
   const [route, setRoute] = useState(() => window.location.hash || '#/');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [scrollY, setScrollY] = useState(0);
 
   const [user, setUser] = useState(null);
   const [authReady, setAuthReady] = useState(false);
@@ -261,6 +303,12 @@ export default function App() {
     if (!user?.email) return false;
     return ADMIN_EMAILS.includes(normalizeEmail(user.email));
   }, [user]);
+
+  useEffect(() => {
+    const onScroll = () => setScrollY(window.scrollY || 0);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
 
   useEffect(() => {
     const onHashChange = () => {
@@ -683,7 +731,7 @@ export default function App() {
   }, [route]);
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
+    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col overflow-x-clip">
       {/* Top Bar */}
       <div className="bg-[#071528] text-slate-300 text-xs border-b border-white/10 print:hidden">
         <div className="max-w-6xl mx-auto px-4 py-2 flex flex-wrap items-center justify-between gap-2">
@@ -773,136 +821,155 @@ export default function App() {
           <>
             <section className="bg-[#0b1f3a] text-white pt-12 pb-16 px-4">
               <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-                <div className="lg:col-span-7 space-y-5">
-                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-400/15 border border-amber-400/40 text-amber-300 text-xs font-semibold">
-                    <ShieldCheck className="w-4 h-4" />
-                    Worldwide Freight &amp; Cargo Dispatch
-                  </div>
-                  <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight leading-tight">
-                    Global Freight &amp; <span className="text-amber-400">Real-Time</span> Cargo
-                    Management
-                  </h1>
-                  <p className="text-slate-200 text-base sm:text-lg max-w-2xl">
-                    Air freight, ocean containers, land trucking, customs clearance, and verified
-                    milestone tracking—built for dependable international dispatch.
-                  </p>
-                  <div className="flex flex-wrap gap-3 pt-1">
-                    <button
-                      onClick={() => navigate('#/quote')}
-                      className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-amber-400 text-[#0b1f3a] font-bold hover:bg-amber-300"
-                    >
-                      Request a Quote
-                      <ArrowRight className="w-4 h-4" />
-                    </button>
-                    <button
-                      onClick={() => navigate('#/portal')}
-                      className="px-5 py-3 rounded-xl border border-white/25 text-white font-semibold hover:bg-white/10"
-                    >
-                      Sign In
-                    </button>
-                  </div>
+                <div
+                  className="lg:col-span-7 space-y-5 will-change-transform"
+                  style={{ transform: `translateY(${Math.min(scrollY * 0.12, 40)}px)` }}
+                >
+                  <ScrollReveal direction="up">
+                    <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-400/15 border border-amber-400/40 text-amber-300 text-xs font-semibold">
+                      <ShieldCheck className="w-4 h-4" />
+                      Worldwide Freight &amp; Cargo Dispatch
+                    </div>
+                  </ScrollReveal>
+                  <ScrollReveal direction="up" delay={100}>
+                    <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight leading-tight">
+                      Global Freight &amp; <span className="text-amber-400">Real-Time</span> Cargo
+                      Management
+                    </h1>
+                  </ScrollReveal>
+                  <ScrollReveal direction="up" delay={200}>
+                    <p className="text-slate-200 text-base sm:text-lg max-w-2xl">
+                      Air freight, ocean containers, land trucking, customs clearance, and verified
+                      milestone tracking—built for dependable international dispatch.
+                    </p>
+                  </ScrollReveal>
+                  <ScrollReveal direction="up" delay={280}>
+                    <div className="flex flex-wrap gap-3 pt-1">
+                      <button
+                        onClick={() => navigate('#/quote')}
+                        className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-amber-400 text-[#0b1f3a] font-bold hover:bg-amber-300"
+                      >
+                        Request a Quote
+                        <ArrowRight className="w-4 h-4" />
+                      </button>
+                      <button
+                        onClick={() => navigate('#/portal')}
+                        className="px-5 py-3 rounded-xl border border-white/25 text-white font-semibold hover:bg-white/10"
+                      >
+                        Sign In
+                      </button>
+                    </div>
+                  </ScrollReveal>
                 </div>
 
-                <div className="lg:col-span-5 bg-white text-slate-900 rounded-2xl p-6 shadow-2xl border-t-4 border-amber-400">
-                  <div className="flex items-center gap-2 text-[#0b1f3a] font-bold text-lg">
-                    <Package className="w-5 h-5 text-amber-500" />
-                    Track Your Shipment
-                  </div>
-                  <p className="text-sm text-slate-600 mt-1">
-                    Enter a tracking code to view all 8 stages, live map, and print a receipt.
-                  </p>
-                  <form onSubmit={handleTrackSearch} className="mt-4 space-y-3">
-                    <div className="relative">
-                      <Search className="w-5 h-5 text-slate-400 absolute left-3.5 top-3" />
-                      <input
-                        value={trackingCode}
-                        onChange={(e) => setTrackingCode(e.target.value)}
-                        placeholder="e.g. GFL-2026-001"
-                        className="w-full pl-11 pr-4 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-[#0b1f3a]"
-                      />
+                <div className="lg:col-span-5">
+                  <ScrollReveal direction="right" delay={150}>
+                    <div className="bg-white text-slate-900 rounded-2xl p-6 shadow-2xl border-t-4 border-amber-400">
+                      <div className="flex items-center gap-2 text-[#0b1f3a] font-bold text-lg">
+                        <Package className="w-5 h-5 text-amber-500" />
+                        Track Your Shipment
+                      </div>
+                      <p className="text-sm text-slate-600 mt-1">
+                        Enter a tracking code to view all 8 stages, live map, and print a receipt.
+                      </p>
+                      <form onSubmit={handleTrackSearch} className="mt-4 space-y-3">
+                        <div className="relative">
+                          <Search className="w-5 h-5 text-slate-400 absolute left-3.5 top-3" />
+                          <input
+                            value={trackingCode}
+                            onChange={(e) => setTrackingCode(e.target.value)}
+                            placeholder="e.g. GFL-2026-001"
+                            className="w-full pl-11 pr-4 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-[#0b1f3a]"
+                          />
+                        </div>
+                        <button
+                          type="submit"
+                          className="w-full py-3 rounded-xl bg-[#0b1f3a] text-white font-bold hover:bg-[#13325c]"
+                        >
+                          Track Shipment
+                        </button>
+                      </form>
                     </div>
-                    <button
-                      type="submit"
-                      className="w-full py-3 rounded-xl bg-[#0b1f3a] text-white font-bold hover:bg-[#13325c]"
-                    >
-                      Track Shipment
-                    </button>
-                  </form>
+                  </ScrollReveal>
                 </div>
               </div>
             </section>
 
             <div id="tracking-result" className="max-w-6xl mx-auto px-4 py-8">
               {selectedShipment?.notFound && (
-                <div className="bg-white border border-red-200 text-red-700 rounded-2xl p-5 shadow">
-                  No shipment found for <strong>{selectedShipment.trackingNumber}</strong>. Check
-                  the code or contact dispatch.
-                </div>
+                <ScrollReveal direction="up">
+                  <div className="bg-white border border-red-200 text-red-700 rounded-2xl p-5 shadow">
+                    No shipment found for <strong>{selectedShipment.trackingNumber}</strong>. Check
+                    the code or contact dispatch.
+                  </div>
+                </ScrollReveal>
               )}
 
               {selectedShipment && !selectedShipment.notFound && (
-                <div className="bg-white rounded-2xl shadow-lg border p-6 space-y-6">
-                  <div className="flex flex-wrap items-center justify-between gap-4 border-b pb-4">
-                    <div>
-                      <div className="text-xs uppercase tracking-wider text-slate-500">
-                        Official Shipment Record
-                      </div>
-                      <h2 className="text-2xl font-bold text-[#0b1f3a]">
-                        {selectedShipment.trackingNumber}
-                      </h2>
-                      <p className="text-sm text-slate-600">
-                        {selectedShipment.origin} → {selectedShipment.destination}{' '}
-                        {selectedShipment.mode ? `• ${selectedShipment.mode}` : ''}
-                      </p>
-                    </div>
-                    <button
-                      onClick={() => window.print()}
-                      className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0b1f3a] text-white text-sm font-semibold print:hidden"
-                    >
-                      <Printer className="w-4 h-4" />
-                      Print Receipt
-                    </button>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
-                    <div className="bg-slate-50 p-3.5 rounded-xl">
-                      <span className="text-slate-500 block text-xs">Sender</span>
-                      <strong className="text-[#0b1f3a]">
-                        {selectedShipment.senderDisplayName || selectedShipment.senderName || '—'}
-                      </strong>
-                    </div>
-                    <div className="bg-slate-50 p-3.5 rounded-xl">
-                      <span className="text-slate-500 block text-xs">Receiver</span>
-                      <strong className="text-[#0b1f3a]">
-                        {selectedShipment.receiverDisplayName || selectedShipment.receiverName || '—'}
-                      </strong>
-                    </div>
-                  </div>
-
-                  <ShipmentLiveMap shipment={selectedShipment} />
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
-                    {SHIPMENT_STAGES.map((label, idx) => {
-                      const done = idx <= (selectedShipment.stageIndex ?? 0);
-                      return (
-                        <div
-                          key={label}
-                          className={`p-3.5 rounded-xl border text-sm ${
-                            done
-                              ? 'bg-[#0b1f3a] text-white border-[#0b1f3a]'
-                              : 'bg-slate-50 text-slate-500 border-slate-200'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between text-xs opacity-80">
-                            <span>Stage {idx + 1}</span>
-                            {done && <CheckCircle2 className="w-4 h-4 text-amber-400" />}
-                          </div>
-                          <div className="font-semibold mt-1">{label}</div>
+                <ScrollReveal direction="up">
+                  <div className="bg-white rounded-2xl shadow-lg border p-6 space-y-6">
+                    <div className="flex flex-wrap items-center justify-between gap-4 border-b pb-4">
+                      <div>
+                        <div className="text-xs uppercase tracking-wider text-slate-500">
+                          Official Shipment Record
                         </div>
-                      );
-                    })}
+                        <h2 className="text-2xl font-bold text-[#0b1f3a]">
+                          {selectedShipment.trackingNumber}
+                        </h2>
+                        <p className="text-sm text-slate-600">
+                          {selectedShipment.origin} → {selectedShipment.destination}{' '}
+                          {selectedShipment.mode ? `• ${selectedShipment.mode}` : ''}
+                        </p>
+                      </div>
+                      <button
+                        onClick={() => window.print()}
+                        className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0b1f3a] text-white text-sm font-semibold print:hidden"
+                      >
+                        <Printer className="w-4 h-4" />
+                        Print Receipt
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+                      <div className="bg-slate-50 p-3.5 rounded-xl">
+                        <span className="text-slate-500 block text-xs">Sender</span>
+                        <strong className="text-[#0b1f3a]">
+                          {selectedShipment.senderDisplayName || selectedShipment.senderName || '—'}
+                        </strong>
+                      </div>
+                      <div className="bg-slate-50 p-3.5 rounded-xl">
+                        <span className="text-slate-500 block text-xs">Receiver</span>
+                        <strong className="text-[#0b1f3a]">
+                          {selectedShipment.receiverDisplayName || selectedShipment.receiverName || '—'}
+                        </strong>
+                      </div>
+                    </div>
+
+                    <ShipmentLiveMap shipment={selectedShipment} />
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
+                      {SHIPMENT_STAGES.map((label, idx) => {
+                        const done = idx <= (selectedShipment.stageIndex ?? 0);
+                        return (
+                          <div
+                            key={label}
+                            className={`p-3.5 rounded-xl border text-sm ${
+                              done
+                                ? 'bg-[#0b1f3a] text-white border-[#0b1f3a]'
+                                : 'bg-slate-50 text-slate-500 border-slate-200'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between text-xs opacity-80">
+                              <span>Stage {idx + 1}</span>
+                              {done && <CheckCircle2 className="w-4 h-4 text-amber-400" />}
+                            </div>
+                            <div className="font-semibold mt-1">{label}</div>
+                          </div>
+                        );
+                      })}
+                    </div>
                   </div>
-                </div>
+                </ScrollReveal>
               )}
             </div>
 
@@ -913,18 +980,19 @@ export default function App() {
                   { title: 'How It Works', desc: 'See our 4-step dispatch process.', hash: '#/process' },
                   { title: 'Get a Quote', desc: 'Request a tailored freight estimate.', hash: '#/quote' },
                   { title: 'Sign In', desc: 'Sign in for live shipment alerts.', hash: '#/portal' },
-                ].map((card) => (
-                  <button
-                    key={card.hash}
-                    onClick={() => navigate(card.hash)}
-                    className="bg-white border rounded-2xl p-5 text-left hover:shadow-md hover:border-amber-400 transition group"
-                  >
-                    <div className="font-bold text-[#0b1f3a] flex items-center justify-between">
-                      {card.title}
-                      <ArrowRight className="w-4 h-4 text-amber-500 group-hover:translate-x-1 transition" />
-                    </div>
-                    <p className="text-xs text-slate-600 mt-1.5">{card.desc}</p>
-                  </button>
+                ].map((card, idx) => (
+                  <ScrollReveal key={card.hash} delay={idx * 80} direction="up">
+                    <button
+                      onClick={() => navigate(card.hash)}
+                      className="w-full h-full bg-white border rounded-2xl p-5 text-left hover:shadow-md hover:border-amber-400 transition group"
+                    >
+                      <div className="font-bold text-[#0b1f3a] flex items-center justify-between">
+                        {card.title}
+                        <ArrowRight className="w-4 h-4 text-amber-500 group-hover:translate-x-1 transition" />
+                      </div>
+                      <p className="text-xs text-slate-600 mt-1.5">{card.desc}</p>
+                    </button>
+                  </ScrollReveal>
                 ))}
               </div>
             </section>
@@ -1108,74 +1176,78 @@ export default function App() {
 
         {currentPage === 'services' && (
           <section className="max-w-6xl mx-auto px-4 py-14 space-y-8">
-            <div className="max-w-2xl">
-              <div className="text-xs font-bold uppercase tracking-wider text-amber-600">
-                Core Capabilities
+            <ScrollReveal direction="up">
+              <div className="max-w-2xl">
+                <div className="text-xs font-bold uppercase tracking-wider text-amber-600">
+                  Core Capabilities
+                </div>
+                <h1 className="text-3xl font-bold text-[#0b1f3a] mt-1">
+                  Logistics Solutions Tailored to Your Route
+                </h1>
+                <p className="text-sm text-slate-600 mt-2">
+                  Explore our full suite of international shipping, customs, and staging services.
+                </p>
               </div>
-              <h1 className="text-3xl font-bold text-[#0b1f3a] mt-1">
-                Logistics Solutions Tailored to Your Route
-              </h1>
-              <p className="text-sm text-slate-600 mt-2">
-                Explore our full suite of international shipping, customs, and staging services.
-              </p>
-            </div>
+            </ScrollReveal>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-              {SERVICES.map((item) => {
+              {SERVICES.map((item, idx) => {
                 const Icon = item.icon;
                 return (
-                  <div
-                    key={item.title}
-                    className="bg-white rounded-2xl border p-6 shadow-sm hover:shadow-md transition flex flex-col justify-between"
-                  >
-                    <div className="space-y-3">
-                      <div className="w-12 h-12 rounded-xl bg-[#0b1f3a] text-amber-400 flex items-center justify-center">
-                        <Icon className="w-6 h-6" />
+                  <ScrollReveal key={item.title} delay={idx * 80} direction="up">
+                    <div className="h-full bg-white rounded-2xl border p-6 shadow-sm hover:shadow-md transition flex flex-col justify-between">
+                      <div className="space-y-3">
+                        <div className="w-12 h-12 rounded-xl bg-[#0b1f3a] text-amber-400 flex items-center justify-center">
+                          <Icon className="w-6 h-6" />
+                        </div>
+                        <h3 className="font-bold text-lg text-[#0b1f3a]">{item.title}</h3>
+                        <p className="text-sm text-slate-600 leading-relaxed">{item.desc}</p>
                       </div>
-                      <h3 className="font-bold text-lg text-[#0b1f3a]">{item.title}</h3>
-                      <p className="text-sm text-slate-600 leading-relaxed">{item.desc}</p>
+                      <div className="mt-5 pt-3 border-t text-xs font-semibold text-amber-700">
+                        {item.tag}
+                      </div>
                     </div>
-                    <div className="mt-5 pt-3 border-t text-xs font-semibold text-amber-700">
-                      {item.tag}
-                    </div>
-                  </div>
+                  </ScrollReveal>
                 );
               })}
             </div>
 
-            <div className="pt-2">
-              <button
-                onClick={() => navigate('#/quote')}
-                className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-amber-400 text-[#0b1f3a] font-bold hover:bg-amber-300"
-              >
-                Request a Quote for a Service
-                <ArrowRight className="w-4 h-4" />
-              </button>
-            </div>
+            <ScrollReveal direction="up" delay={120}>
+              <div className="pt-2">
+                <button
+                  onClick={() => navigate('#/quote')}
+                  className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-amber-400 text-[#0b1f3a] font-bold hover:bg-amber-300"
+                >
+                  Request a Quote for a Service
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </div>
+            </ScrollReveal>
           </section>
         )}
 
         {currentPage === 'process' && (
           <section className="max-w-6xl mx-auto px-4 py-14 space-y-8">
-            <div className="max-w-2xl">
-              <div className="text-xs font-bold uppercase tracking-wider text-amber-600">
-                Workflow
+            <ScrollReveal direction="up">
+              <div className="max-w-2xl">
+                <div className="text-xs font-bold uppercase tracking-wider text-amber-600">
+                  Workflow
+                </div>
+                <h1 className="text-3xl font-bold text-[#0b1f3a] mt-1">
+                  How Every Shipment Moves
+                </h1>
               </div>
-              <h1 className="text-3xl font-bold text-[#0b1f3a] mt-1">
-                How Every Shipment Moves
-              </h1>
-            </div>
+            </ScrollReveal>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-              {PROCESS_STEPS.map((s) => (
-                <div
-                  key={s.step}
-                  className="bg-[#0b1f3a] text-white border border-white/15 rounded-2xl p-6 shadow-sm"
-                >
-                  <div className="text-3xl font-extrabold text-amber-400">{s.step}</div>
-                  <h3 className="font-bold text-lg mt-2">{s.title}</h3>
-                  <p className="text-sm text-slate-300 mt-1.5 leading-relaxed">{s.text}</p>
-                </div>
+              {PROCESS_STEPS.map((s, idx) => (
+                <ScrollReveal key={s.step} delay={idx * 90} direction="up">
+                  <div className="h-full bg-[#0b1f3a] text-white border border-white/15 rounded-2xl p-6 shadow-sm">
+                    <div className="text-3xl font-extrabold text-amber-400">{s.step}</div>
+                    <h3 className="font-bold text-lg mt-2">{s.title}</h3>
+                    <p className="text-sm text-slate-300 mt-1.5 leading-relaxed">{s.text}</p>
+                  </div>
+                </ScrollReveal>
               ))}
             </div>
           </section>
@@ -1183,114 +1255,120 @@ export default function App() {
 
         {currentPage === 'quote' && (
           <section className="max-w-3xl mx-auto px-4 py-14">
-            <div className="bg-white rounded-2xl border p-6 sm:p-8 shadow-sm">
-              <div className="text-xs font-bold uppercase tracking-wider text-amber-600">
-                Dispatch Desk
-              </div>
-              <h1 className="text-3xl font-bold text-[#0b1f3a] mt-1">Request a Freight Quote</h1>
-              {quoteStatus && (
-                <div className="mt-4 p-3.5 rounded-xl bg-emerald-50 text-emerald-800 text-sm border border-emerald-200">
-                  {quoteStatus}
+            <ScrollReveal direction="up">
+              <div className="bg-white rounded-2xl border p-6 sm:p-8 shadow-sm">
+                <div className="text-xs font-bold uppercase tracking-wider text-amber-600">
+                  Dispatch Desk
                 </div>
-              )}
-              <form onSubmit={handleQuoteSubmit} className="mt-6 space-y-4">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <input
-                    required
-                    value={quoteForm.name}
-                    onChange={(e) => setQuoteForm({ ...quoteForm, name: e.target.value })}
-                    placeholder="Full Name / Company"
-                    className="border rounded-xl px-3.5 py-2.5 text-sm"
+                <h1 className="text-3xl font-bold text-[#0b1f3a] mt-1">Request a Freight Quote</h1>
+                {quoteStatus && (
+                  <div className="mt-4 p-3.5 rounded-xl bg-emerald-50 text-emerald-800 text-sm border border-emerald-200">
+                    {quoteStatus}
+                  </div>
+                )}
+                <form onSubmit={handleQuoteSubmit} className="mt-6 space-y-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <input
+                      required
+                      value={quoteForm.name}
+                      onChange={(e) => setQuoteForm({ ...quoteForm, name: e.target.value })}
+                      placeholder="Full Name / Company"
+                      className="border rounded-xl px-3.5 py-2.5 text-sm"
+                    />
+                    <input
+                      required
+                      type="email"
+                      value={quoteForm.email}
+                      onChange={(e) => setQuoteForm({ ...quoteForm, email: e.target.value })}
+                      placeholder="Email Address"
+                      className="border rounded-xl px-3.5 py-2.5 text-sm"
+                    />
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <select
+                      value={quoteForm.mode}
+                      onChange={(e) => setQuoteForm({ ...quoteForm, mode: e.target.value })}
+                      className="border rounded-xl px-3.5 py-2.5 text-sm bg-white"
+                    >
+                      <option>Air Freight</option>
+                      <option>Ocean Freight</option>
+                      <option>Land Freight</option>
+                      <option>Customs Clearance</option>
+                      <option>Warehousing</option>
+                    </select>
+                    <input
+                      required
+                      value={quoteForm.origin}
+                      onChange={(e) => setQuoteForm({ ...quoteForm, origin: e.target.value })}
+                      placeholder="Origin City / Port"
+                      className="border rounded-xl px-3.5 py-2.5 text-sm"
+                    />
+                    <input
+                      required
+                      value={quoteForm.destination}
+                      onChange={(e) =>
+                        setQuoteForm({ ...quoteForm, destination: e.target.value })
+                      }
+                      placeholder="Destination"
+                      className="border rounded-xl px-3.5 py-2.5 text-sm"
+                    />
+                  </div>
+                  <textarea
+                    rows={4}
+                    value={quoteForm.notes}
+                    onChange={(e) => setQuoteForm({ ...quoteForm, notes: e.target.value })}
+                    placeholder="Weight, dimensions, or special handling notes..."
+                    className="w-full border rounded-xl px-3.5 py-2.5 text-sm"
                   />
-                  <input
-                    required
-                    type="email"
-                    value={quoteForm.email}
-                    onChange={(e) => setQuoteForm({ ...quoteForm, email: e.target.value })}
-                    placeholder="Email Address"
-                    className="border rounded-xl px-3.5 py-2.5 text-sm"
-                  />
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                  <select
-                    value={quoteForm.mode}
-                    onChange={(e) => setQuoteForm({ ...quoteForm, mode: e.target.value })}
-                    className="border rounded-xl px-3.5 py-2.5 text-sm bg-white"
+                  <button
+                    type="submit"
+                    className="w-full py-3 rounded-xl bg-amber-400 text-[#0b1f3a] font-bold hover:bg-amber-300"
                   >
-                    <option>Air Freight</option>
-                    <option>Ocean Freight</option>
-                    <option>Land Freight</option>
-                    <option>Customs Clearance</option>
-                    <option>Warehousing</option>
-                  </select>
-                  <input
-                    required
-                    value={quoteForm.origin}
-                    onChange={(e) => setQuoteForm({ ...quoteForm, origin: e.target.value })}
-                    placeholder="Origin City / Port"
-                    className="border rounded-xl px-3.5 py-2.5 text-sm"
-                  />
-                  <input
-                    required
-                    value={quoteForm.destination}
-                    onChange={(e) =>
-                      setQuoteForm({ ...quoteForm, destination: e.target.value })
-                    }
-                    placeholder="Destination"
-                    className="border rounded-xl px-3.5 py-2.5 text-sm"
-                  />
-                </div>
-                <textarea
-                  rows={4}
-                  value={quoteForm.notes}
-                  onChange={(e) => setQuoteForm({ ...quoteForm, notes: e.target.value })}
-                  placeholder="Weight, dimensions, or special handling notes..."
-                  className="w-full border rounded-xl px-3.5 py-2.5 text-sm"
-                />
-                <button
-                  type="submit"
-                  className="w-full py-3 rounded-xl bg-amber-400 text-[#0b1f3a] font-bold hover:bg-amber-300"
-                >
-                  Submit Quote Request
-                </button>
-              </form>
-            </div>
+                    Submit Quote Request
+                  </button>
+                </form>
+              </div>
+            </ScrollReveal>
           </section>
         )}
 
         {currentPage === 'faq' && (
           <section className="max-w-3xl mx-auto px-4 py-14 space-y-6">
-            <div>
-              <div className="text-xs font-bold uppercase tracking-wider text-amber-600">
-                Answers
+            <ScrollReveal direction="up">
+              <div>
+                <div className="text-xs font-bold uppercase tracking-wider text-amber-600">
+                  Answers
+                </div>
+                <h1 className="text-3xl font-bold text-[#0b1f3a] mt-1">
+                  Frequently Asked Questions
+                </h1>
               </div>
-              <h1 className="text-3xl font-bold text-[#0b1f3a] mt-1">
-                Frequently Asked Questions
-              </h1>
-            </div>
+            </ScrollReveal>
             <div className="space-y-3">
               {FAQS.map((item, idx) => {
                 const open = openFaq === idx;
                 return (
-                  <div key={item.q} className="bg-white rounded-2xl border overflow-hidden">
-                    <button
-                      type="button"
-                      onClick={() => setOpenFaq(open ? -1 : idx)}
-                      className="w-full px-5 py-4 flex items-center justify-between text-left font-semibold text-[#0b1f3a]"
-                    >
-                      <span>{item.q}</span>
-                      <ChevronDown
-                        className={`w-5 h-5 text-amber-600 transition-transform ${
-                          open ? 'rotate-180' : ''
-                        }`}
-                      />
-                    </button>
-                    {open && (
-                      <div className="px-5 pb-4 text-sm text-slate-600 border-t pt-3">
-                        {item.a}
-                      </div>
-                    )}
-                  </div>
+                  <ScrollReveal key={item.q} delay={idx * 70} direction="up">
+                    <div className="bg-white rounded-2xl border overflow-hidden">
+                      <button
+                        type="button"
+                        onClick={() => setOpenFaq(open ? -1 : idx)}
+                        className="w-full px-5 py-4 flex items-center justify-between text-left font-semibold text-[#0b1f3a]"
+                      >
+                        <span>{item.q}</span>
+                        <ChevronDown
+                          className={`w-5 h-5 text-amber-600 transition-transform ${
+                            open ? 'rotate-180' : ''
+                          }`}
+                        />
+                      </button>
+                      {open && (
+                        <div className="px-5 pb-4 text-sm text-slate-600 border-t pt-3">
+                          {item.a}
+                        </div>
+                      )}
+                    </div>
+                  </ScrollReveal>
                 );
               })}
             </div>
