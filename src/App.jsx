@@ -21,6 +21,7 @@ import {
   where,
   serverTimestamp,
 } from 'firebase/firestore';
+import { jsPDF } from 'jspdf';
 import {
   Globe,
   Plane,
@@ -31,7 +32,7 @@ import {
   Package,
   ShieldCheck,
   Search,
-  Printer,
+  Download,
   LogOut,
   Settings,
   Trash2,
@@ -277,6 +278,309 @@ function formatPartyLocation(party = {}, fallback = {}) {
   return [cityState, countryZip].filter(Boolean).join(' • ');
 }
 
+function safePdfText(val, fallback = '—') {
+  if (val === null || val === undefined || val === '') return fallback;
+  return String(val);
+}
+
+function downloadShipmentReceiptPdf({ shipment, history = [], siteSettings = {} }) {
+  const doc = new jsPDF({ unit: 'pt', format: 'a4' });
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const margin = 40;
+  const contentWidth = pageWidth - margin * 2;
+  let y = 0;
+
+  const navy = [11, 31, 58];
+  const amber = [245, 158, 11];
+  const slate = [71, 85, 105];
+  const border = [226, 232, 240];
+  const lightBg = [248, 250, 252];
+
+  const trackingId = safePdfText(shipment.trackingNumber || shipment.id, 'RECEIPT');
+  const sender = shipment.parties?.sender || {};
+  const receiver = shipment.parties?.receiver || {};
+  const general = shipment.general || {};
+  const pet = shipment.categoryDetails || {};
+
+  const ensureSpace = (needed = 60) => {
+    if (y + needed > pageHeight - 54) {
+      doc.addPage();
+      y = 48;
+    }
+  };
+
+  // Header banner
+  doc.setFillColor(...navy);
+  doc.rect(0, 0, pageWidth, 96, 'F');
+  doc.setFillColor(...amber);
+  doc.rect(0, 96, pageWidth, 5, 'F');
+
+  doc.setTextColor(255, 255, 255);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(17);
+  doc.text(
+    safePdfText(siteSettings.brandName, 'Global Flex Logistics Agency'),
+    margin,
+    38
+  );
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9.5);
+  doc.setTextColor(253, 230, 138);
+  doc.text('OFFICIAL SHIPMENT & PAYMENT RECEIPT', margin, 56);
+
+  doc.setTextColor(226, 232, 240);
+  doc.setFontSize(8.5);
+  doc.text(
+    `${safePdfText(siteSettings.supportEmail)}  |  ${safePdfText(siteSettings.phone)}`,
+    margin,
+    76
+  );
+
+  // Tracking badge
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.5);
+  doc.setTextColor(253, 230, 138);
+  doc.text('TRACKING NUMBER', pageWidth - margin, 38, { align: 'right' });
+  doc.setFontSize(12.5);
+  doc.setTextColor(255, 255, 255);
+  doc.text(trackingId, pageWidth - margin, 56, { align: 'right' });
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8);
+  doc.setTextColor(203, 213, 225);
+  doc.text(`Issued: ${new Date().toLocaleString()}`, pageWidth - margin, 76, {
+    align: 'right',
+  });
+
+  y = 122;
+
+  const drawSectionTitle = (title) => {
+    ensureSpace(32);
+    doc.setFillColor(...navy);
+    doc.rect(margin, y, 4, 16, 'F');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(10.5);
+    doc.setTextColor(...navy);
+    doc.text(title.toUpperCase(), margin + 10, y + 12);
+    y += 24;
+  };
+
+  const drawKeyValueGrid = (rows) => {
+    const colGap = 14;
+    const colW = (contentWidth - colGap) / 2;
+    const rowH = 38;
+
+    for (let i = 0; i < rows.length; i += 2) {
+      ensureSpace(rowH + 8);
+      const pair = [rows[i], rows[i + 1]].filter(Boolean);
+
+      pair.forEach(([label, value], idx) => {
+        const x = margin + idx * (colW + colGap);
+        doc.setFillColor(...lightBg);
+        doc.setDrawColor(...border);
+        doc.roundedRect(x, y, colW, rowH, 4, 4, 'FD');
+
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(7.5);
+        doc.setTextColor(...slate);
+        doc.text(String(label).toUpperCase(), x + 10, y + 13);
+
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(9.2);
+        doc.setTextColor(...navy);
+        const lines = doc.splitTextToSize(safePdfText(value), colW - 20);
+        doc.text(lines.slice(0, 2), x + 10, y + 27);
+      });
+
+      y += rowH + 8;
+    }
+  };
+
+  drawKeyValueGrid([
+    ['Tracking Status', safePdfText(shipment.status || shipment.stageLabel, 'Booking Confirmed')],
+    ['Payment Status', safePdfText(shipment.paymentStatus, 'Paid')],
+    ['Current Location', safePdfText(shipment.currentLocation || shipment.origin, '—')],
+    ['Delivery Mode', safePdfText(shipment.mode || shipment.shippingMethod, 'Air Freight')],
+    ['Origin', safePdfText(shipment.origin || shipment.originCity)],
+    ['Destination', safePdfText(shipment.destination || shipment.destinationCity)],
+  ]);
+
+  // Sender & Receiver cards
+  drawSectionTitle('Sender & Receiver Information');
+  ensureSpace(128);
+  const cardGap = 14;
+  const cardW = (contentWidth - cardGap) / 2;
+  const cardH = 120;
+
+  const senderLines = [
+    safePdfText(sender.name || shipment.senderName || shipment.senderDisplayName),
+    (sender.company || shipment.senderCompany)
+      ? `Company: ${sender.company || shipment.senderCompany}`
+      : null,
+    (sender.email || shipment.senderEmail)
+      ? `Email: ${sender.email || shipment.senderEmail}`
+      : null,
+    (sender.phone || shipment.senderPhone)
+      ? `Phone: ${sender.phone || shipment.senderPhone}`
+      : null,
+    (sender.address || shipment.pickupAddress || shipment.senderAddress)
+      ? `Address: ${sender.address || shipment.pickupAddress || shipment.senderAddress}`
+      : null,
+    formatPartyLocation(sender, {
+      city: shipment.senderCity,
+      state: shipment.senderState,
+      country: shipment.senderCountry,
+      postalCode: shipment.senderPostalCode,
+    }) || null,
+  ].filter(Boolean);
+
+  const receiverLines = [
+    safePdfText(receiver.name || shipment.receiverName || shipment.receiverDisplayName),
+    (receiver.company || shipment.receiverCompany)
+      ? `Company: ${receiver.company || shipment.receiverCompany}`
+      : null,
+    (receiver.email || shipment.receiverEmail)
+      ? `Email: ${receiver.email || shipment.receiverEmail}`
+      : null,
+    (receiver.phone || shipment.receiverPhone)
+      ? `Phone: ${receiver.phone || shipment.receiverPhone}`
+      : null,
+    (receiver.address || shipment.deliveryAddress || shipment.receiverAddress)
+      ? `Address: ${receiver.address || shipment.deliveryAddress || shipment.receiverAddress}`
+      : null,
+    formatPartyLocation(receiver, {
+      city: shipment.receiverCity,
+      state: shipment.receiverState,
+      country: shipment.receiverCountry,
+      postalCode: shipment.receiverPostalCode,
+    }) || null,
+  ].filter(Boolean);
+
+  [
+    { title: 'SENDER', lines: senderLines, x: margin },
+    { title: 'RECEIVER', lines: receiverLines, x: margin + cardW + cardGap },
+  ].forEach((card) => {
+    doc.setFillColor(255, 255, 255);
+    doc.setDrawColor(...border);
+    doc.roundedRect(card.x, y, cardW, cardH, 5, 5, 'FD');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8.5);
+    doc.setTextColor(...amber);
+    doc.text(card.title, card.x + 12, y + 18);
+
+    let ly = y + 33;
+    card.lines.forEach((line, idx) => {
+      doc.setFont('helvetica', idx === 0 ? 'bold' : 'normal');
+      doc.setFontSize(8.6);
+      doc.setTextColor(...(idx === 0 ? navy : slate));
+      const wrapped = doc.splitTextToSize(line, cardW - 24);
+      doc.text(wrapped.slice(0, 2), card.x + 12, ly);
+      ly += wrapped.length > 1 ? 22 : 13;
+    });
+  });
+  y += cardH + 18;
+
+  // Parcel & Billing
+  drawSectionTitle('Parcel & Billing Details');
+  drawKeyValueGrid([
+    ['Weight', safePdfText(shipment.cargo?.weight || shipment.weight, 'N/A')],
+    ['Category', safePdfText(shipment.category, 'General Freight')],
+    ['Pickup Date', safePdfText(general.pickupDate || shipment.pickupDate)],
+    ['Shipped Date', safePdfText(general.shippedDate || shipment.shippedDate)],
+    [
+      'Expected Delivery',
+      safePdfText(
+        general.expectedDelivery ||
+          shipment.expectedDelivery ||
+          shipment.estimatedDeliveryDate
+      ),
+    ],
+    ['Total Cost', safePdfText(shipment.totalCost, '—')],
+    ['Amount Paid', safePdfText(shipment.amountPaid, '—')],
+    ['Notes', safePdfText(general.statusNote || shipment.statusNote)],
+  ]);
+
+  // Pet / Animal info (if present)
+  const petEntries = [
+    ['Pet Name', pet.petName],
+    ['Species', pet.species],
+    ['Breed', pet.breed],
+    ['Gender', pet.gender],
+    ['Age / DOB', pet.ageOrDob],
+    ['Color', pet.color],
+    ['Microchip #', pet.microchip],
+    ['Crate Info', pet.crateInfo],
+    ['Emergency Contact', pet.emergencyContact],
+    ['Permits', pet.permits],
+    ['Feeding & Care Notes', pet.feedingNotes],
+  ].filter(([, v]) => Boolean(v));
+
+  if (petEntries.length > 0) {
+    drawSectionTitle('Pet / Animal Information');
+    drawKeyValueGrid(petEntries);
+  }
+
+  // History
+  if (history.length > 0) {
+    drawSectionTitle('Shipment History');
+    history.forEach((h) => {
+      ensureSpace(44);
+      doc.setFillColor(...lightBg);
+      doc.setDrawColor(...border);
+      doc.roundedRect(margin, y, contentWidth, 36, 4, 4, 'FD');
+
+      const ts = h.timestamp ? new Date(h.timestamp).toLocaleString() : '';
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(9);
+      doc.setTextColor(...navy);
+      doc.text(
+        `${safePdfText(h.status)} — ${safePdfText(h.location)}`,
+        margin + 10,
+        y + 14
+      );
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8);
+      doc.setTextColor(...slate);
+      doc.text(ts, pageWidth - margin - 10, y + 14, { align: 'right' });
+
+      if (h.note) {
+        doc.text(
+          doc.splitTextToSize(String(h.note), contentWidth - 20)[0],
+          margin + 10,
+          y + 27
+        );
+      }
+      y += 42;
+    });
+  }
+
+  // Footer across pages
+  const totalPages = doc.getNumberOfPages();
+  for (let p = 1; p <= totalPages; p += 1) {
+    doc.setPage(p);
+    doc.setDrawColor(...border);
+    doc.line(margin, pageHeight - 36, pageWidth - margin, pageHeight - 36);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8);
+    doc.setTextColor(...slate);
+    doc.text(
+      safePdfText(
+        siteSettings.policyNote,
+        'All international cargo is subject to customs inspection.'
+      ),
+      margin,
+      pageHeight - 22
+    );
+    doc.text(`Page ${p} of ${totalPages}`, pageWidth - margin, pageHeight - 22, {
+      align: 'right',
+    });
+  }
+
+  doc.save(`${trackingId}-receipt.pdf`);
+}
+
 function ScrollReveal({ children, className = '', delay = 0, direction = 'up' }) {
   const [visible, setVisible] = useState(false);
   const ref = useRef(null);
@@ -478,7 +782,7 @@ function ShipmentRouteCard({ shipment }) {
   );
 }
 
-function ShipmentTrackerView({ shipment }) {
+function ShipmentTrackerView({ shipment, siteSettings }) {
   const [history, setHistory] = useState([]);
 
   useEffect(() => {
@@ -841,11 +1145,17 @@ function ShipmentTrackerView({ shipment }) {
 
           <button
             type="button"
-            onClick={() => window.print()}
+            onClick={() =>
+              downloadShipmentReceiptPdf({
+                shipment,
+                history,
+                siteSettings,
+              })
+            }
             className="w-full mt-2 py-3 rounded-xl bg-[#0b1f3a] text-white font-bold inline-flex items-center justify-center gap-2 hover:bg-[#13325c] print:hidden"
           >
-            <Printer className="w-4 h-4" />
-            Print Receipt
+            <Download className="w-4 h-4" />
+            Download PDF Receipt
           </button>
         </div>
       </div>
@@ -856,6 +1166,8 @@ function ShipmentTrackerView({ shipment }) {
 export default function App() {
   const [route, setRoute] = useState(() => window.location.hash || '#/');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const accountMenuRef = useRef(null);
   const [scrollY, setScrollY] = useState(0);
 
   const [user, setUser] = useState(null);
@@ -906,6 +1218,16 @@ export default function App() {
   }, [user]);
 
   useEffect(() => {
+    const onDocClick = (e) => {
+      if (accountMenuRef.current && !accountMenuRef.current.contains(e.target)) {
+        setAccountMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onDocClick);
+    return () => document.removeEventListener('mousedown', onDocClick);
+  }, []);
+
+  useEffect(() => {
     const onScroll = () => setScrollY(window.scrollY || 0);
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
@@ -915,6 +1237,7 @@ export default function App() {
     const onHashChange = () => {
       setRoute(window.location.hash || '#/');
       setMobileMenuOpen(false);
+      setAccountMenuOpen(false);
     };
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
@@ -924,6 +1247,9 @@ export default function App() {
     const unsub = onAuthStateChanged(auth, (currentUser) => {
       setUser(currentUser);
       setAuthReady(true);
+      if (!currentUser) {
+        setAccountMenuOpen(false);
+      }
     });
     return () => unsub();
   }, []);
@@ -1031,9 +1357,17 @@ export default function App() {
     window.location.hash = hash;
     setRoute(hash);
     setMobileMenuOpen(false);
+    setAccountMenuOpen(false);
     setAuthError('');
     setAuthNotice('');
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleSignOut = async () => {
+    setAccountMenuOpen(false);
+    setMobileMenuOpen(false);
+    await signOut(auth);
+    navigate('#/');
   };
 
   const scrollToTracker = () => {
@@ -1514,6 +1848,7 @@ export default function App() {
   }, [route]);
 
   const activeTestimonial = TESTIMONIALS[testimonialIdx];
+  const visibleNavItems = NAV_ITEMS.filter((item) => !(item.hash === '#/portal' && user));
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col overflow-x-clip">
@@ -1553,7 +1888,7 @@ export default function App() {
           </button>
 
           <nav className="hidden md:flex items-center gap-5 text-sm font-medium">
-            {NAV_ITEMS.map((item) => (
+            {visibleNavItems.map((item) => (
               <button
                 key={item.hash}
                 onClick={() => navigate(item.hash)}
@@ -1568,6 +1903,69 @@ export default function App() {
                 {item.label}
               </button>
             ))}
+
+            {user && (
+              <div className="relative" ref={accountMenuRef}>
+                <button
+                  type="button"
+                  onClick={() => setAccountMenuOpen((v) => !v)}
+                  aria-expanded={accountMenuOpen}
+                  className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-amber-400 text-[#0b1f3a] font-bold hover:bg-amber-300 transition"
+                >
+                  <User className="w-4 h-4" />
+                  <span className="max-w-[150px] truncate">{user.email}</span>
+                  <ChevronDown
+                    className={`w-4 h-4 transition-transform ${
+                      accountMenuOpen ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+
+                {accountMenuOpen && (
+                  <div className="absolute right-0 mt-2 w-56 rounded-xl bg-white text-slate-900 shadow-xl border border-slate-200 py-1.5 z-50">
+                    <div className="px-3.5 py-2 border-b border-slate-100">
+                      <div className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">
+                        Signed in as
+                      </div>
+                      <div className="text-xs font-semibold text-[#0b1f3a] truncate">
+                        {user.email}
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => navigate('#/portal')}
+                      className="w-full px-3.5 py-2 text-left text-sm hover:bg-slate-50 flex items-center gap-2"
+                    >
+                      <Package className="w-4 h-4 text-amber-600" />
+                      My Shipments
+                    </button>
+
+                    {isAdmin && (
+                      <button
+                        type="button"
+                        onClick={() => navigate('#/admin')}
+                        className="w-full px-3.5 py-2 text-left text-sm hover:bg-slate-50 flex items-center gap-2"
+                      >
+                        <ShieldCheck className="w-4 h-4 text-[#0b1f3a]" />
+                        Admin Portal
+                      </button>
+                    )}
+
+                    <div className="border-t border-slate-100 my-1" />
+
+                    <button
+                      type="button"
+                      onClick={handleSignOut}
+                      className="w-full px-3.5 py-2 text-left text-sm text-red-600 font-semibold hover:bg-red-50 flex items-center gap-2"
+                    >
+                      <LogOut className="w-4 h-4" />
+                      Sign Out
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
           </nav>
 
           <button
@@ -1581,7 +1979,7 @@ export default function App() {
 
         {mobileMenuOpen && (
           <div className="md:hidden bg-[#091930] border-t border-white/10 px-4 py-3 flex flex-col gap-2 text-sm">
-            {NAV_ITEMS.map((item) => (
+            {visibleNavItems.map((item) => (
               <button
                 key={item.hash}
                 onClick={() => navigate(item.hash)}
@@ -1596,6 +1994,35 @@ export default function App() {
                 {item.label}
               </button>
             ))}
+
+            {user && (
+              <div className="mt-2 pt-3 border-t border-white/15 space-y-2">
+                <div className="text-xs text-amber-200 truncate">Signed in: {user.email}</div>
+                <button
+                  type="button"
+                  onClick={() => navigate('#/portal')}
+                  className="w-full py-2 rounded-lg bg-white/10 text-white font-semibold text-left px-3"
+                >
+                  My Shipments
+                </button>
+                {isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => navigate('#/admin')}
+                    className="w-full py-2 rounded-lg bg-white/10 text-white font-semibold text-left px-3"
+                  >
+                    Admin Portal
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={handleSignOut}
+                  className="w-full py-2.5 rounded-lg bg-red-600 text-white font-bold text-center"
+                >
+                  Sign Out
+                </button>
+              </div>
+            )}
           </div>
         )}
       </header>
@@ -1825,12 +2252,14 @@ export default function App() {
                         Request a Quote
                         <ArrowRight className="w-4 h-4" />
                       </button>
-                      <button
-                        onClick={() => navigate('#/portal')}
-                        className="px-5 py-3 rounded-xl border border-white/25 text-white font-semibold hover:bg-white/10"
-                      >
-                        Sign In
-                      </button>
+                      {!user && (
+                        <button
+                          onClick={() => navigate('#/portal')}
+                          className="px-5 py-3 rounded-xl border border-white/25 text-white font-semibold hover:bg-white/10"
+                        >
+                          Sign In
+                        </button>
+                      )}
                     </div>
                   </ScrollReveal>
                 </div>
@@ -1843,7 +2272,7 @@ export default function App() {
                         Track Your Shipment
                       </div>
                       <p className="text-sm text-slate-600 mt-1">
-                        Enter a tracking code to view parcel details, progress, route map, and print a receipt.
+                        Enter a tracking code to view parcel details, progress, route map, and download a PDF receipt.
                       </p>
                       <form onSubmit={handleTrackSearch} className="mt-4 space-y-3">
                         <div className="relative">
@@ -1882,7 +2311,10 @@ export default function App() {
 
               {selectedShipment && !selectedShipment.notFound && (
                 <ScrollReveal direction="up">
-                  <ShipmentTrackerView shipment={selectedShipment} />
+                  <ShipmentTrackerView
+                    shipment={selectedShipment}
+                    siteSettings={siteSettings}
+                  />
                 </ScrollReveal>
               )}
             </div>
@@ -2221,7 +2653,7 @@ export default function App() {
                     <p className="text-xs text-slate-600">Signed in as {user.email}</p>
                   </div>
                   <button
-                    onClick={() => signOut(auth)}
+                    onClick={handleSignOut}
                     className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border text-sm hover:bg-slate-50"
                   >
                     <LogOut className="w-4 h-4" />
@@ -2555,7 +2987,7 @@ export default function App() {
                   {user && (
                     <button
                       type="button"
-                      onClick={() => signOut(auth)}
+                      onClick={handleSignOut}
                       className="text-slate-600 underline"
                     >
                       Sign Out
@@ -2603,7 +3035,7 @@ export default function App() {
                   </div>
 
                   <button
-                    onClick={() => signOut(auth)}
+                    onClick={handleSignOut}
                     className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border text-sm hover:bg-slate-50"
                   >
                     <LogOut className="w-4 h-4" />
@@ -2836,9 +3268,15 @@ export default function App() {
               <button onClick={() => navigate('#/faq')} className="hover:text-white">
                 FAQ
               </button>
-              <button onClick={() => navigate('#/portal')} className="hover:text-white">
-                Sign In
-              </button>
+              {user ? (
+                <button onClick={handleSignOut} className="hover:text-white">
+                  Sign Out
+                </button>
+              ) : (
+                <button onClick={() => navigate('#/portal')} className="hover:text-white">
+                  Sign In
+                </button>
+              )}
             </div>
           </div>
 
