@@ -1371,12 +1371,11 @@ export default function App() {
                                 </div>
                               </div>
                               <div className="flex items-center gap-2">
-                                <button
-                                  type="button"
-                                  onClick={() => setEditingShipment(s)}
-                                  className="px-3 py-1.5 text-xs rounded border font-medium"
-                                >
-                                  Edit
+                              <button
+                                type="button"
+                                onClick={() => handleStartEditShipment(s)}
+                                className="px-3 py-1.5 text-xs rounded border font-medium">
+                                Edit
                                 </button>
                                 <button
                                   type="button"
