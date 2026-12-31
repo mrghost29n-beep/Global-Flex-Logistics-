@@ -432,7 +432,70 @@ export default function App() {
       setAuthError(err.message || 'Could not send password reset email.');
     }
   };
+    const handleStartEditShipment = async (publicShipment) => {
+    const trackingId = normalizeTrackingId(
+      publicShipment.trackingNumber || publicShipment.id
+    );
+    let merged = { ...publicShipment, trackingNumber: trackingId };
+    setSaveMessage('');
 
+    if (isAdmin && trackingId) {
+      try {
+        const privSnap = await getDoc(doc(db, 'shipmentsPrivate', trackingId));
+        if (privSnap.exists()) {
+          const priv = privSnap.data();
+          const general = priv.general || {};
+          const parties = priv.parties || {};
+          const addresses = priv.addresses || {};
+          const financials = priv.financials || {};
+          const notes = priv.notes || {};
+
+          merged = {
+            ...merged,
+            ...priv,
+            ...general,
+            trackingNumber: trackingId,
+            customerEmail:
+              priv.customerEmail ?? general.customerEmail ?? merged.customerEmail ?? '',
+            senderName: priv.senderName ?? parties.sender?.name ?? merged.senderName ?? '',
+            receiverName:
+              priv.receiverName ?? parties.receiver?.name ?? merged.receiverName ?? '',
+            pickupAddress:
+              priv.pickupAddress ?? addresses.pickup ?? merged.pickupAddress ?? '',
+            deliveryAddress:
+              priv.deliveryAddress ?? addresses.delivery ?? merged.deliveryAddress ?? '',
+            cargo: {
+              ...(merged.cargo || {}),
+              ...(general.cargo || {}),
+              ...(priv.cargo || {}),
+            },
+            categoryDetails: {
+              ...(merged.categoryDetails || {}),
+              ...(general.categoryDetails || {}),
+              ...(priv.categoryDetails || {}),
+            },
+            transport: {
+              ...(merged.transport || {}),
+              ...(general.transport || {}),
+              ...(priv.transport || {}),
+            },
+            totalCost: priv.totalCost ?? financials.totalCost ?? merged.totalCost ?? '',
+            amountPaid: priv.amountPaid ?? financials.amountPaid ?? merged.amountPaid ?? '',
+            paymentStatus:
+              priv.paymentStatus ?? financials.paymentStatus ?? merged.paymentStatus ?? 'Unpaid',
+            internalNotes: priv.internalNotes ?? notes.internal ?? merged.internalNotes ?? '',
+          };
+        }
+      } catch (err) {
+        setSaveMessage(
+          `Loaded public record, but could not read private details: ${err?.message || 'permission denied'}`
+        );
+      }
+    }
+
+    setEditingShipment(merged);
+  };
+  
   const handleSaveShipment = async (formData, previousShipment = null) => {
     const trackingId = normalizeTrackingId(formData.trackingNumber);
     if (!trackingId) return;
