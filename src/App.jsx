@@ -48,7 +48,7 @@ import {
   MapPin,
   User,
 } from 'lucide-react';
-import ShipmentForm from './components/ShipmentForm';
+import ShipmentForm from './ShipmentForm';
 import {
   buildPublicShipmentPayload,
   buildPrivateShipmentPayload,
@@ -461,7 +461,6 @@ export default function App() {
         previousShipment?.destination ||
         '';
 
-      // 1. Public-safe shipment document
       await setDoc(
         doc(db, 'shipments', trackingId),
         {
@@ -478,7 +477,6 @@ export default function App() {
         { merge: true }
       );
 
-      // 2. Admin-only private document
       await setDoc(
         doc(db, 'shipmentsPrivate', trackingId),
         {
@@ -488,7 +486,6 @@ export default function App() {
         { merge: true }
       );
 
-      // 3. Timeline entry on create or when status/location changes
       const statusChanged =
         !previousShipment || previousShipment.status !== publicPayload.status;
       const locationChanged =
@@ -508,7 +505,6 @@ export default function App() {
         });
       }
 
-      // 4. Audit log entry
       await addDoc(collection(db, 'auditLogs'), {
         trackingNumber: trackingId,
         action: previousShipment ? 'UPDATE_SHIPMENT' : 'CREATE_SHIPMENT',
